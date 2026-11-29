@@ -1,16 +1,25 @@
 cmake_minimum_required(VERSION 3.20)
-project(BlueEnd VERSION 0.0.4 LANGUAGES CXX)
-if(NOT WIN32)
-  message(FATAL_ERROR "BlueEnd GUI currently targets Windows 10/11 x64.")
+project(BlueEnd VERSION 0.0.6 LANGUAGES CXX)
+
+include(CTest)
+add_library(blueend_library STATIC src/library/game_library.cpp)
+target_include_directories(blueend_library PUBLIC src)
+target_compile_features(blueend_library PUBLIC cxx_std_20)
+
+if(BUILD_TESTING)
+  add_executable(BlueEndLibraryTests tests/library_tests.cpp)
+  target_link_libraries(BlueEndLibraryTests PRIVATE blueend_library)
+  add_test(NAME BlueEndLibraryTests COMMAND BlueEndLibraryTests)
 endif()
-add_executable(BlueEnd WIN32
-  src/ui/win32_main.cpp
-  src/library/game_library.cpp
-)
-target_include_directories(BlueEnd PRIVATE src)
-target_compile_features(BlueEnd PRIVATE cxx_std_20)
-target_compile_definitions(BlueEnd PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(BlueEnd PRIVATE user32 gdi32 comctl32)
-if(MSVC)
-  target_compile_options(BlueEnd PRIVATE /W4 /permissive-)
+
+if(WIN32)
+  add_executable(BlueEnd WIN32 src/ui/win32_main.cpp)
+  target_compile_features(BlueEnd PRIVATE cxx_std_20)
+  target_compile_definitions(BlueEnd PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_link_libraries(BlueEnd PRIVATE blueend_library user32 gdi32 comctl32 shell32 ole32)
+  if(MSVC)
+    target_compile_options(BlueEnd PRIVATE /W4 /permissive-)
+  endif()
+else()
+  message(STATUS "Building BlueEnd core and tests only; the native frontend is Windows-only.")
 endif()

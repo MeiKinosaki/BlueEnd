@@ -3,17 +3,19 @@
 Independent Nintendo Wii U emulator project for Windows 10/11 x64, designed with a lightweight native frontend and no AVX2 requirement.
 
 ## Milestones
-- **v0.0.3b:** Native Win32 window scaffold and 12 menu groups. Exit/About work; emulation actions remain disabled. Windows CI passed.
-- **v0.0.4b:** RPX/WUD/WUX discovery backend. Windows CI passed.
-- **v0.0.5b:** Library favorites, configuration persistence, improved extracted-title folder detection and automated library tests. Windows CI validation pending.
+- **v0.0.3b:** Native Win32 window scaffold and 12 menu groups; Windows CI passed.
+- **v0.0.4b:** RPX/WUD/WUX discovery backend; Windows CI passed.
+- **v0.0.5b:** Favorites, configuration persistence and library tests; Windows CI passed.
+- **v0.0.6b:** Win32 library view, folder picker, refresh and favorite toggle integrated; validation pending.
 
-## Build
-Requires Visual Studio 2022 Build Tools (Desktop development with C++) and CMake 3.20+.
+## Build and test
+Windows 10/11 x64 with Visual Studio C++ Build Tools and CMake 3.20+:
 ```powershell
-cmake -S . -B build -A x64
+cmake -S . -B build -A x64 -DBUILD_TESTING=ON
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
+On non-Windows systems CMake builds the portable library and tests only; the GUI is Windows-specific.
 
-## Scope and limitations
-The library discovers RPX/WUD/WUX files and extracted-title directory candidates based on the presence of `code`, `content` and `meta` subdirectories. This is only a structural heuristic, not full title validation. It does not decrypt images, parse title metadata, load or execute games, or provide compatibility. CPU Espresso execution, GPU Latte, Cafe OS, audio, input, GamePad emulation, save states and game execution are not implemented.
+## Current limitations
+The library detects RPX/WUD/WUX file extensions and extracted-title folder candidates by checking for `code`, `content` and `meta` subdirectories. This is a structural heuristic only. The frontend can add folders, refresh the list and mark favorites. It does not parse title metadata, decrypt images, load or execute games, or provide compatibility. CPU Espresso execution, GPU Latte, Cafe OS, audio, input, GamePad emulation and save states are not implemented. No portable release package is available yet.
