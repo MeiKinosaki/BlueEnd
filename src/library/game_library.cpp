@@ -1,6 +1,8 @@
 #include "game_library.hpp"
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <iomanip>
 #include <system_error>
 
 namespace blueend::library {
@@ -10,20 +12,34 @@ std::string lower_ascii(std::string value) {
         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return value;
 }
+bool looks_like_extracted_title(const std::filesystem::path& path, std::error_code& ec) {
+    bool code = false, content = false, meta = false;
+    for (std::filesystem::directory_iterator it(path, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_directory(ec) || ec) continue;
+        const auto name = lower_ascii(it->path().filename().string());
+        code |= name == "code";
+        content |= name == "content";
+        meta |= name == "meta";
+    }
+    return !ec && code && content && meta;
+}
 GameFormat detect_format(const std::filesystem::path& path, bool is_directory) {
-    if (is_directory) return GameFormat::Rpx; // Extracted title folder candidate; not validated as executable.
+    if (is_directory) return GameFormat::Unknown;
     const auto ext = lower_ascii(path.extension().string());
     if (ext == ".rpx") return GameFormat::Rpx;
     if (ext == ".wud") return GameFormat::Wud;
     if (ext == ".wux") return GameFormat::Wux;
     return GameFormat::Unknown;
 }
+bool contains_path(const std::vector<std::filesystem::path>& values,
+                   const std::filesystem::path& path) {
+    return std::find(values.begin(), values.end(), path.lexically_normal()) != values.end();
+}
 }
 void GameLibrary::add_directory(std::filesystem::path directory) {
     if (directory.empty()) return;
     directory = directory.lexically_normal();
-    const auto duplicate = std::find(directories_.begin(), directories_.end(), directory);
-    if (duplicate == directories_.end()) directories_.push_back(std::move(directory));
+    if (!contains_path(directories_, directory)) directories_.push_back(std::move(directory));
 }
 bool GameLibrary::remove_directory(const std::filesystem::path& directory) {
     const auto normalized = directory.lexically_normal();
@@ -32,9 +48,7 @@ bool GameLibrary::remove_directory(const std::filesystem::path& directory) {
     directories_.erase(it);
     return true;
 }
-const std::vector<std::filesystem::path>& GameLibrary::directories() const noexcept {
-    return directories_;
-}
+const std::vector<std::filesystem::path>& GameLibrary::directories() const noexcept { return directories_; }
 std::vector<GameEntry> GameLibrary::scan() const {
     std::vector<GameEntry> entries;
     for (const auto& root : directories_) {
@@ -42,14 +56,21 @@ std::vector<GameEntry> GameLibrary::scan() const {
         if (!std::filesystem::is_directory(root, ec) || ec) continue;
         std::filesystem::recursive_directory_iterator it(
             root, std::filesystem::directory_options::skip_permission_denied, ec), end;
-        while (!ec && it != end) {
+        while (it != end) {
+            if (ec) { ec.clear(); it.increment(ec); continue; }
             const auto path = it->path();
             const bool is_dir = it->is_directory(ec);
             if (ec) { ec.clear(); it.increment(ec); continue; }
-            const auto format = detect_format(path, is_dir);
-            if (format != GameFormat::Unknown) {
-                entries.push_back({path, path.filename().string(), format, is_dir});
-                if (is_dir) it.disable_recursion_pending();
+            if (is_dir) {
+                std::error_code inspect_error;
+                if (looks_like_extracted_title(path, inspect_error)) {
+                    entries.push_back({path, path.filename().string(), GameFormat::Rpx, true});
+                    it.disable_recursion_pending();
+                }
+            } else {
+                const auto format = detect_format(path, false);
+                if (format != GameFormat::Unknown)
+                    entries.push_back({path, path.filename().string(), format, false});
             }
             it.increment(ec);
         }
@@ -58,6 +79,44 @@ std::vector<GameEntry> GameLibrary::scan() const {
         return a.display_name < b.display_name;
     });
     return entries;
+}
+bool GameLibrary::set_favorite(const std::filesystem::path& game, bool favorite) {
+    if (game.empty()) return false;
+    const auto normalized = game.lexically_normal();
+    const auto it = std::find(favorites_.begin(), favorites_.end(), normalized);
+    if (favorite && it == favorites_.end()) favorites_.push_back(normalized);
+    else if (!favorite && it != favorites_.end()) favorites_.erase(it);
+    return true;
+}
+bool GameLibrary::is_favorite(const std::filesystem::path& game) const { return contains_path(favorites_, game); }
+const std::vector<std::filesystem::path>& GameLibrary::favorites() const noexcept { return favorites_; }
+bool GameLibrary::save_config(const std::filesystem::path& file) const {
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out << "BLUEEND_LIBRARY_1\n";
+    for (const auto& path : directories_) out << "D " << std::quoted(path.string()) << '\n';
+    for (const auto& path : favorites_) out << "F " << std::quoted(path.string()) << '\n';
+    return out.good();
+}
+bool GameLibrary::load_config(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return false;
+    std::string header;
+    if (!std::getline(in, header) || header != "BLUEEND_LIBRARY_1") return false;
+    std::vector<std::filesystem::path> dirs, favs;
+    char kind{};
+    std::string value;
+    while (in >> kind >> std::quoted(value)) {
+        if (value.empty()) continue;
+        auto path = std::filesystem::path(value).lexically_normal();
+        auto& target = kind == 'D' ? dirs : favs;
+        if ((kind == 'D' || kind == 'F') && !contains_path(target, path))
+            target.push_back(std::move(path));
+    }
+    if (!in.eof()) return false;
+    directories_ = std::move(dirs);
+    favorites_ = std::move(favs);
+    return true;
 }
 const char* format_name(GameFormat format) noexcept {
     switch (format) {
