@@ -1,16 +1,11 @@
-# Development status — v0.0.3b
+# Development status
 
 | Component | Status |
 |---|---|
-| Native Win32 main window | Source implemented; Windows build not validated |
-| Twelve menu groups | Implemented |
-| Exit command | Implemented |
-| About dialog | Implemented |
-| Disabled placeholders | Implemented |
-| Wii U CPU execution | Not implemented |
-| GPU Latte | Not implemented |
-| Cafe OS / kernel | Not implemented |
-| Game loader / compatibility | Not implemented |
-| Windows CI result | Not yet verified |
-
-Do not describe this milestone as a working Wii U emulator.
+| Win32 main window/menu scaffold | Source committed in v0.0.3b; Windows CI pending |
+| RPX/WUD/WUX discovery backend | Initial source added in v0.0.4b development |
+| Extracted-title folder candidate detection | Initial heuristic only |
+| Title metadata parsing | Not implemented |
+| Game loading / execution | Not implemented |
+| CPU Espresso / GPU Latte / Cafe OS | Not implemented |
+| Windows compilation of library backend | Not yet validated |
