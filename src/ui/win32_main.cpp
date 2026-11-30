@@ -188,15 +188,23 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_LISTVIEW_CLASSES}; InitCommonControlsEx(&controls);
         g_list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
             WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-            0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(IDC_GAME_LIST), GetModuleHandleW(nullptr), nullptr);
+            0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_GAME_LIST)), GetModuleHandleW(nullptr), nullptr);
         if (!g_list) return -1;
         ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
         g_cover_images = ImageList_Create(96, 128, ILC_COLOR32, 16, 16);
         if (g_cover_images) ListView_SetImageList(g_list, g_cover_images, LVSIL_NORMAL);
         AddColumn(0, L"Game / Title", 240); AddColumn(1, L"Format", 115); AddColumn(2, L"Title ID", 160);
         AddColumn(3, L"Cover", 85); AddColumn(4, L"Location", 420); AddColumn(5, L"Favorite", 80);
+        g_search = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
+            WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+            8, 8, 320, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_SEARCH)),
+            GetModuleHandleW(nullptr), nullptr);
         g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT,
-            8, 8, 700, 22, hwnd, reinterpret_cast<HMENU>(IDC_STATUS), GetModuleHandleW(nullptr), nullptr);
+            340, 8, 700, 24, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_STATUS)),
+            GetModuleHandleW(nullptr), nullptr);
+        g_details = CreateWindowExW(0, L"STATIC", L"Select a title to view details.",
+            WS_CHILD | WS_VISIBLE | SS_LEFT,
+            8, 38, 1000, 52, hwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
         g_config_path = ConfigPath(); if (!g_config_path.empty()) g_library.load_config(g_config_path);
         RefreshLibrary(); return 0;
     }
@@ -218,15 +226,23 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     }
     case WM_SIZE: {
         const int width = LOWORD(lParam), height = HIWORD(lParam);
-        if (g_status) MoveWindow(g_status, 8, 8, width - 16, 22, TRUE);
-        if (g_list) MoveWindow(g_list, 8, 36, width - 16, height - 44, TRUE);
+        if (g_search) MoveWindow(g_search, 8, 8, 320, 24, TRUE);
+        if (g_status) MoveWindow(g_status, 340, 8, std::max(0, width - 348), 24, TRUE);
+        if (g_details) MoveWindow(g_details, 8, 38, std::max(0, width - 16), 52, TRUE);
+        if (g_list) MoveWindow(g_list, 8, 98, std::max(0, width - 16), std::max(0, height - 106), TRUE);
         return 0;
     }
     case WM_COMMAND:
+        if (LOWORD(wParam) == IDC_SEARCH && HIWORD(wParam) == EN_CHANGE) {
+            RefreshLibrary();
+            return 0;
+        }
         switch (LOWORD(wParam)) {
         case ID_ADD_FOLDER: SelectFolder(hwnd, L"Select a folder containing Wii U games", false); return 0;
         case ID_SET_COVER_FOLDER: SelectFolder(hwnd, L"Select a folder containing local cover images", true); return 0;
-        case ID_REFRESH: RefreshLibrary(); return 0;\n        case ID_SORT_NAME: g_sort_by_id = false; RefreshLibrary(); return 0;\n        case ID_SORT_TITLE_ID: g_sort_by_id = true; RefreshLibrary(); return 0;
+        case ID_REFRESH: RefreshLibrary(); return 0;
+        case ID_SORT_NAME: g_sort_by_id = false; RefreshLibrary(); return 0;
+        case ID_SORT_TITLE_ID: g_sort_by_id = true; RefreshLibrary(); return 0;
         case ID_TOGGLE_FAVORITE: ToggleFavorite(); return 0;
         case ID_FAVORITES_ONLY:
             g_favorites_only = !g_favorites_only;
@@ -241,7 +257,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             RefreshLibrary(); return 0;
         case ID_EXIT: DestroyWindow(hwnd); return 0;
         case ID_ABOUT:
-            MessageBoxW(hwnd, L"BlueEnd 0.0.8b\nIndependent Nintendo Wii U emulator project.\n"
+            MessageBoxW(hwnd, L"BlueEnd 0.0.11b\nIndependent Nintendo Wii U emulator project.\n"
                 L"Local covers, library search and sorting are available; game execution is not implemented.",
                 L"About BlueEnd", MB_OK | MB_ICONINFORMATION); return 0;
         default: return 0;

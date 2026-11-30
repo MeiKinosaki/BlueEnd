@@ -3,7 +3,7 @@
 Independent Nintendo Wii U emulator project for Windows 10/11 x64, designed with a lightweight native frontend and no AVX2 requirement.
 
 ## Milestones
-- **v0.0.11b:** Search field, sorting and selected-title details panel integrated into Win32 frontend; Windows CI validation pending.
+- **v0.0.11b:** Search field, sorting and selected-title details panel integrated into Win32 frontend; Windows CI correction is being revalidated.
 - **v0.0.3b:** Native Win32 window scaffold and menu groups; Windows CI passed.
 - **v0.0.4b:** RPX/WUD/WUX discovery backend; Windows CI passed.
 - **v0.0.5b:** Favorites, configuration persistence and library tests; Windows CI passed.
@@ -11,7 +11,10 @@ Independent Nintendo Wii U emulator project for Windows 10/11 x64, designed with
 - **v0.0.7b:** Favorites-only filtering, source-directory removal and initial meta.xml name reader; Windows CI passed.
 - **v0.0.8b:** Title ID extraction, configurable local cover directory and cover-file association; Windows CI validation pending.
 
-## Library search and sorting\nUse the search field to filter titles by display name or Title ID. The Sort menu switches between name and Title ID ordering.\n\n## Local cover naming
+## Library search and sorting
+Use the search field to filter titles by display name or Title ID. The Sort menu switches between name and Title ID ordering.
+
+## Local cover naming
 Place images in a selected cover folder. Supported extensions are `.png`, `.jpg`, `.jpeg` and `.bmp`. Extracted titles are matched by title ID first; disc/container files are matched by filename without extension. The Win32 frontend renders supported local cover artwork using GDI+ in icon/grid view.
 
 ## Build and test
