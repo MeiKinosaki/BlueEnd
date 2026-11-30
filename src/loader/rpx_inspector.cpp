@@ -74,7 +74,7 @@ RpxResult inspect_rpx(const std::filesystem::path& file) {
     in.seekg(static_cast<std::streamoff>(names_offset), std::ios::beg);
     in.read(names.data(), static_cast<std::streamsize>(names.size()));
     if (!in) return fail("Could not read section-name string table.");
-    if (names.front() != '\\0' || names.back() != '\\0')
+    if (names.front() != static_cast<char>(0) || names.back() != static_cast<char>(0))
         return fail("Section-name string table must begin and end with null bytes.");
     RpxInfo info;
     info.entry_point = be32(header.data() + 24);
