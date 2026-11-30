@@ -1,4 +1,5 @@
 #include "library/game_library.hpp"
+#include "loader/rpx_inspector.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -61,6 +62,12 @@ int main() {
     { std::ofstream out(old_config); out << "BLUEEND_LIBRARY_1\nD \"" << root.string() << "\"\n"; }
     GameLibrary migrated; assert(migrated.load_config(old_config));
     assert(migrated.directories().size() == 1 && migrated.cover_directory().empty());
+
+    // A short non-ELF file must be rejected without being mistaken for a loadable game.
+    const auto invalid_rpx = root / "invalid.rpx";
+    { std::ofstream out(invalid_rpx, std::ios::binary); out << "not an RPX"; }
+    const auto invalid_result = blueend::loader::inspect_rpx(invalid_rpx);
+    assert(!invalid_result.valid && !invalid_result.error.empty());
     fs::remove_all(root, ec);
     return 0;
 }

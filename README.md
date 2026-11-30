@@ -3,7 +3,7 @@
 Independent Nintendo Wii U emulator project for Windows 10/11 x64, designed with a lightweight native frontend and no AVX2 requirement.
 
 ## Milestones
-- **v0.0.11b:** Search field, sorting and selected-title details panel integrated into Win32 frontend; Windows CI correction is being revalidated.
+- **v0.0.11b:** Search field, sorting and selected-title details panel integrated into Win32 frontend; Windows CI passed.
 - **v0.0.3b:** Native Win32 window scaffold and menu groups; Windows CI passed.
 - **v0.0.4b:** RPX/WUD/WUX discovery backend; Windows CI passed.
 - **v0.0.5b:** Favorites, configuration persistence and library tests; Windows CI passed.
@@ -28,3 +28,7 @@ On non-Windows systems CMake builds the library and tests only; the GUI is Windo
 
 ## Current limitations
 The extracted-title scanner uses a structural heuristic (`code`, `content`, `meta` directories) and a small XML tag reader, not a full XML parser. WUD/WUX files are identified by extension only: no validation, decryption or mounting is implemented. Cover matching associates existing local image files. v0.0.9b adds GDI+ local cover rendering and a grid/details view toggle. v0.0.10b adds name/Title ID search and sorting. Online downloads are not implemented. CPU Espresso, GPU Latte, Cafe OS, game execution, audio, input, GamePad and save states are not implemented. No portable release package is available yet.
+
+
+## RPX inspection (v0.0.12b)
+The initial RPX inspector validates the ELF32 big-endian Cafe OS executable header, PowerPC machine type, section-table bounds and section-name table. It does not decompress sections, resolve imports, map memory, execute code or boot games. A structurally valid RPX is not proof of game compatibility.

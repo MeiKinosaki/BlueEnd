@@ -18,4 +18,4 @@
 | WUD/WUX validation and decryption | Not implemented |
 | CPU Espresso / GPU Latte / Cafe OS | Not implemented |
 | Audio / input / GamePad / save states | Not implemented |
-| Portable release package | Not available yet |
+| RPX structural inspector | Implemented in v0.0.12b; Windows CI validation pending; no decompression or execution |\n| Portable release package | Not available yet |
