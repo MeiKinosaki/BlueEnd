@@ -32,3 +32,7 @@ The extracted-title scanner uses a structural heuristic (`code`, `content`, `met
 
 ## RPX inspection (v0.0.13b)
 The RPX inspector validates the ELF32 big-endian Cafe OS executable header, PowerPC machine type, section-table and payload bounds, and section-name string table. Synthetic tests cover a valid minimal file, invalid magic, truncated headers, an out-of-range section table and an out-of-range section. The Windows CI build succeeds, but the migration regression test exposed a Windows-path fixture that did not escape backslashes. The legacy-format fixture now uses the quoted-path serialization expected by the configuration reader; validation is pending. It does not decompress sections, resolve imports, map memory, execute code or boot games. A structurally valid RPX is not proof of game compatibility.
+
+
+## RPX load planning (v0.0.14b)
+The RPX parser now records section type, flags, virtual address, file offset, size and alignment. The load-plan builder selects non-empty SHF_ALLOC sections, checks 32-bit address bounds, power-of-two alignment, executable entry-point coverage and a configurable memory budget. SHT_NOBITS sections are represented as zero-fill segments. This is a validated layout plan only: it does not decompress RPX sections, apply relocations, resolve imports, allocate emulator memory or execute instructions. Tests use synthetic ELF/RPX fixtures and do not establish compatibility with commercial titles.

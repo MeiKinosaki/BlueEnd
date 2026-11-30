@@ -20,3 +20,6 @@
 | Audio / input / GamePad / save states | Not implemented |
 | RPX structural inspector | Implemented in v0.0.12b; Windows CI validation pending; no decompression or execution |\n| RPX parser regression tests | Expanded synthetic RPX tests; initial CI exposed test-fixture errors, correction pending |
 | Portable release package | Not available yet |
+
+| RPX section metadata | Implemented in v0.0.14b; Windows CI pending |
+| RPX load-plan validation | Implemented in v0.0.14b; synthetic tests pending; no memory mapping or execution |

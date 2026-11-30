@@ -34,13 +34,18 @@ std::vector<std::uint8_t> make_minimal_rpx() {
     put32(bytes, 20, 1); put32(bytes, 24, 0x1000);
     put32(bytes, 32, static_cast<std::uint32_t>(shoff));
     put16(bytes, 40, 52); put16(bytes, 46, 40);
-    put16(bytes, 48, 3); put16(bytes, 50, 2);
+    put16(bytes, 48, 4); put16(bytes, 50, 3);
     const auto text = shoff + shsize;
     put32(bytes, text, 1); put32(bytes, text + 4, 1);
-    put32(bytes, text + 16, static_cast<std::uint32_t>(header + 3 * shsize));
-    put32(bytes, text + 20, 4);
-    const auto str = shoff + 2 * shsize;
-    put32(bytes, str, 7); put32(bytes, str + 4, 3);
+    put32(bytes, text + 8, 6); put32(bytes, text + 12, 0x1000);
+    put32(bytes, text + 16, static_cast<std::uint32_t>(payload_offset));
+    put32(bytes, text + 20, 4); put32(bytes, text + 32, 4);
+    const auto bss = shoff + 2 * shsize;
+    put32(bytes, bss, 7); put32(bytes, bss + 4, 8);
+    put32(bytes, bss + 8, 3); put32(bytes, bss + 12, 0x2000);
+    put32(bytes, bss + 20, 16); put32(bytes, bss + 32, 16);
+    const auto str = shoff + 3 * shsize;
+    put32(bytes, str, 11); put32(bytes, str + 4, 3);
     put32(bytes, str + 16, static_cast<std::uint32_t>(names_offset));
     put32(bytes, str + 20, static_cast<std::uint32_t>(names_size));
     std::copy(std::begin(names), std::end(names), bytes.begin() + names_offset);
@@ -119,10 +124,36 @@ int main() {
     const auto valid_result = blueend::loader::inspect_rpx(valid_rpx);
     assert(valid_result.valid);
     assert(valid_result.info.entry_point == 0x1000);
-    assert(valid_result.info.section_count == 3);
-    assert(valid_result.info.section_names.size() == 3);
+    assert(valid_result.info.section_count == 4);
+    assert(valid_result.info.section_names.size() == 4);
     assert(valid_result.info.section_names[1] == ".text");
-    assert(valid_result.info.section_names[2] == ".shstrtab");
+    assert(valid_result.info.section_names[2] == ".bss");
+    assert(valid_result.info.section_names[3] == ".shstrtab");
+
+    const auto plan = blueend::loader::build_rpx_load_plan(valid_rpx);
+    assert(plan.valid);
+    assert(plan.entry_point == 0x1000);
+    assert(plan.segments.size() == 2);
+    assert(plan.total_memory_size == 20);
+    assert(plan.segments[0].name == ".text");
+    assert(plan.segments[0].file_size == 4 && plan.segments[0].memory_size == 4);
+    assert(!plan.segments[0].zero_fill);
+    assert(plan.segments[1].name == ".bss");
+    assert(plan.segments[1].file_size == 0 && plan.segments[1].memory_size == 16);
+    assert(plan.segments[1].zero_fill);
+    assert(!blueend::loader::build_rpx_load_plan(valid_rpx, 19).valid);
+
+    auto bad_alignment = valid_bytes;
+    put32(bad_alignment, 52 + 40 + 32, 3);
+    const auto bad_alignment_rpx = root / "bad-alignment.rpx";
+    write_bytes(bad_alignment_rpx, bad_alignment);
+    assert(!blueend::loader::build_rpx_load_plan(bad_alignment_rpx).valid);
+
+    auto bad_entry = valid_bytes;
+    put32(bad_entry, 24, 0x3000);
+    const auto bad_entry_rpx = root / "bad-entry.rpx";
+    write_bytes(bad_entry_rpx, bad_entry);
+    assert(!blueend::loader::build_rpx_load_plan(bad_entry_rpx).valid);
 
     // Invalid magic and truncated headers must be rejected.
     const auto invalid_rpx = root / "invalid.rpx";

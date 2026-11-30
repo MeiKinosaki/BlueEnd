@@ -10,6 +10,8 @@ constexpr std::uint32_t kElfHeaderSize = 52;
 constexpr std::uint32_t kSectionHeaderSize = 40;
 constexpr std::uint32_t kShtStrtab = 3;
 constexpr std::uint32_t kShtNobits = 8;
+constexpr std::uint32_t kShfAlloc = 0x2;
+constexpr std::uint32_t kShfExecInstr = 0x4;
 std::uint16_t be16(const std::uint8_t* p) {
     return static_cast<std::uint16_t>((static_cast<std::uint16_t>(p[0]) << 8) | p[1]);
 }
@@ -22,7 +24,11 @@ std::uint32_t be32(const std::uint8_t* p) {
 bool range_ok(std::uint64_t offset, std::uint64_t size, std::uint64_t file_size) {
     return offset <= file_size && size <= file_size - offset;
 }
+bool is_power_of_two(std::uint32_t value) {
+    return value <= 1 || (value & (value - 1)) == 0;
+}
 RpxResult fail(const char* message) { RpxResult r; r.error = message; return r; }
+RpxLoadPlan plan_fail(const char* message) { RpxLoadPlan r; r.error = message; return r; }
 }
 RpxResult inspect_rpx(const std::filesystem::path& file) {
     std::error_code ec;
@@ -79,23 +85,67 @@ RpxResult inspect_rpx(const std::filesystem::path& file) {
     RpxInfo info;
     info.entry_point = be32(header.data() + 24);
     info.section_count = shnum;
+    info.sections.reserve(shnum);
     for (std::uint16_t i = 0; i < shnum; ++i) {
         const auto* section = sections.data() + static_cast<std::size_t>(i) * shentsize;
         const auto name_offset = be32(section);
         const auto type = be32(section + 4);
+        const auto flags = be32(section + 8);
+        const auto address = be32(section + 12);
         const auto offset = be32(section + 16);
         const auto section_size = be32(section + 20);
+        const auto alignment = be32(section + 32);
         if (name_offset >= names.size()) return fail("Section name offset is outside the string table.");
         if (type != kShtNobits && !range_ok(offset, section_size, size))
             return fail("A section exceeds file bounds.");
         const auto begin = names.begin() + name_offset;
         const auto end = std::find(begin, names.end(), '\0');
         if (end == names.end()) return fail("Section name is not null-terminated.");
-        info.section_names.emplace_back(begin, end);
+        const auto name = std::string(begin, end);
+        info.section_names.push_back(name);
+        info.sections.push_back({name, type, flags, address, offset, section_size, alignment});
     }
     RpxResult result;
     result.valid = true;
     result.info = std::move(info);
     return result;
+}
+RpxLoadPlan build_rpx_load_plan(const std::filesystem::path& file, std::uint64_t max_memory_bytes) {
+    const auto inspected = inspect_rpx(file);
+    if (!inspected.valid) return plan_fail(inspected.error.c_str());
+    RpxLoadPlan plan;
+    plan.entry_point = inspected.info.entry_point;
+    bool entry_is_executable = false;
+    for (std::size_t i = 0; i < inspected.info.sections.size(); ++i) {
+        const auto& section = inspected.info.sections[i];
+        if ((section.flags & kShfAlloc) == 0 || section.size == 0) continue;
+        if (!is_power_of_two(section.alignment))
+            return plan_fail("An allocatable section has a non-power-of-two alignment.");
+        if (section.alignment > 1 && section.address % section.alignment != 0)
+            return plan_fail("An allocatable section address violates its alignment.");
+        const std::uint64_t end = static_cast<std::uint64_t>(section.address) + section.size;
+        if (end > 0x100000000ull)
+            return plan_fail("An allocatable section exceeds the 32-bit address space.");
+        const bool no_bits = section.type == kShtNobits;
+        if (!no_bits && section.file_offset > std::numeric_limits<std::uint32_t>::max())
+            return plan_fail("Section file offset is not representable.");
+        if (plan.total_memory_size > max_memory_bytes ||
+            section.size > max_memory_bytes - plan.total_memory_size)
+            return plan_fail("RPX allocatable sections exceed the configured memory budget.");
+        plan.total_memory_size += section.size;
+        if ((section.flags & kShfExecInstr) != 0 &&
+            plan.entry_point >= section.address && plan.entry_point < end)
+            entry_is_executable = true;
+        plan.segments.push_back({
+            static_cast<std::uint16_t>(i), section.name, section.address,
+            section.file_offset, no_bits ? 0u : section.size, section.size,
+            section.flags, section.alignment, no_bits
+        });
+    }
+    if (plan.segments.empty()) return plan_fail("RPX contains no non-empty allocatable sections.");
+    if (!entry_is_executable)
+        return plan_fail("RPX entry point is not inside an allocatable executable section.");
+    plan.valid = true;
+    return plan;
 }
 }
