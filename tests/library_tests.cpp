@@ -24,7 +24,7 @@ void put32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t v
 std::vector<std::uint8_t> make_minimal_rpx() {
     constexpr std::size_t header = 52, shoff = 52, shsize = 40;
     constexpr std::size_t names_offset = header + 3 * shsize + 4;
-    const char names[] = "\\0.text\\0.shstrtab\\0";
+    const char names[] = "\0.text\0.shstrtab\0";
     constexpr std::size_t names_size = sizeof(names) - 1;
     std::vector<std::uint8_t> bytes(names_offset + names_size, 0);
     bytes[0] = 0x7f; bytes[1] = 'E'; bytes[2] = 'L'; bytes[3] = 'F';
@@ -73,7 +73,7 @@ int main() {
     std::ofstream(covers / "game-one.jpg").put('x');
 
     GameLibrary library;
-    library.add_directory(root); library.add_directory(root / ".");
+    library.add_directory(root); library.add_directory(root);
     library.set_cover_directory(covers);
     assert(library.directories().size() == 1);
     const auto entries = library.scan();

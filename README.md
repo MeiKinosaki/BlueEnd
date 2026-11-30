@@ -31,4 +31,4 @@ The extracted-title scanner uses a structural heuristic (`code`, `content`, `met
 
 
 ## RPX inspection (v0.0.13b)
-The RPX inspector validates the ELF32 big-endian Cafe OS executable header, PowerPC machine type, section-table and payload bounds, and section-name string table. Synthetic tests cover a valid minimal file, invalid magic, truncated headers, an out-of-range section table and an out-of-range section. It does not decompress sections, resolve imports, map memory, execute code or boot games. A structurally valid RPX is not proof of game compatibility.
+The RPX inspector validates the ELF32 big-endian Cafe OS executable header, PowerPC machine type, section-table and payload bounds, and section-name string table. Synthetic tests cover a valid minimal file, invalid magic, truncated headers, an out-of-range section table and an out-of-range section. The first Windows CI run exposed errors in the test fixture (string-table terminators and duplicate path normalization); these are being corrected. It does not decompress sections, resolve imports, map memory, execute code or boot games. A structurally valid RPX is not proof of game compatibility.

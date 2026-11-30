@@ -18,5 +18,5 @@
 | WUD/WUX validation and decryption | Not implemented |
 | CPU Espresso / GPU Latte / Cafe OS | Not implemented |
 | Audio / input / GamePad / save states | Not implemented |
-| RPX structural inspector | Implemented in v0.0.12b; Windows CI validation pending; no decompression or execution |\n| RPX parser regression tests | Valid minimal synthetic RPX, bad magic, truncated header, invalid table and invalid section bounds; v0.0.13b CI pending |
+| RPX structural inspector | Implemented in v0.0.12b; Windows CI validation pending; no decompression or execution |\n| RPX parser regression tests | Expanded synthetic RPX tests; initial CI exposed test-fixture errors, correction pending |
 | Portable release package | Not available yet |
