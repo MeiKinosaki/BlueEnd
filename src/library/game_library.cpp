@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iterator>
+#include <sstream>
 #include <system_error>
 
 namespace blueend::library {
@@ -182,16 +183,23 @@ bool GameLibrary::load_config(const std::filesystem::path& file) {
     if (!std::getline(in, header) || (header != "BLUEEND_LIBRARY_1" && header != "BLUEEND_LIBRARY_2")) return false;
     std::vector<std::filesystem::path> dirs, favs;
     std::filesystem::path covers;
-    char kind{};
-    std::string value;
-    while (in >> kind >> std::quoted(value)) {
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        std::istringstream row(line);
+        char kind{};
+        std::string value;
+        if (!(row >> kind >> std::quoted(value))) return false;
+        row >> std::ws;
+        if (!row.eof()) return false;
         if (value.empty()) continue;
         auto path = std::filesystem::path(value).lexically_normal();
         if (kind == 'D' && !contains_path(dirs, path)) dirs.push_back(std::move(path));
         else if (kind == 'F' && !contains_path(favs, path)) favs.push_back(std::move(path));
         else if (kind == 'C') covers = std::move(path);
+        else if (kind != 'D' && kind != 'F' && kind != 'C') return false;
     }
-    if (!in.eof()) return false;
+    if (in.bad()) return false;
     directories_ = std::move(dirs);
     favorites_ = std::move(favs);
     cover_directory_ = std::move(covers);
