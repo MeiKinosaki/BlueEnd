@@ -3,6 +3,7 @@
 Independent Nintendo Wii U emulator project for Windows 10/11 x64, designed with a lightweight native frontend and no AVX2 requirement.
 
 ## Milestones
+- **v0.0.9b:** Native cover artwork rendering for supported local PNG/JPEG/BMP files and list/grid view toggle; Windows CI validation pending.
 - **v0.0.3b:** Native Win32 window scaffold and menu groups; Windows CI passed.
 - **v0.0.4b:** RPX/WUD/WUX discovery backend; Windows CI passed.
 - **v0.0.5b:** Favorites, configuration persistence and library tests; Windows CI passed.
@@ -23,4 +24,4 @@ ctest --test-dir build -C Release --output-on-failure
 On non-Windows systems CMake builds the library and tests only; the GUI is Windows-specific.
 
 ## Current limitations
-The extracted-title scanner uses a structural heuristic (`code`, `content`, `meta` directories) and a small XML tag reader, not a full XML parser. WUD/WUX files are identified by extension only: no validation, decryption or mounting is implemented. Cover matching only associates existing local image files and does not display or download them. CPU Espresso, GPU Latte, Cafe OS, game execution, audio, input, GamePad and save states are not implemented. No portable release package is available yet.
+The extracted-title scanner uses a structural heuristic (`code`, `content`, `meta` directories) and a small XML tag reader, not a full XML parser. WUD/WUX files are identified by extension only: no validation, decryption or mounting is implemented. Cover matching associates existing local image files. v0.0.9b adds GDI+ artwork rendering in the native list view and a grid/details view toggle. Online downloads are not implemented. CPU Espresso, GPU Latte, Cafe OS, game execution, audio, input, GamePad and save states are not implemented. No portable release package is available yet.

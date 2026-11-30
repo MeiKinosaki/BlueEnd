@@ -3,6 +3,8 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <shlobj.h>
+#include <gdiplus.h>
+#include <commctrl.h>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -14,9 +16,12 @@ using blueend::library::GameLibrary;
 constexpr wchar_t kClassName[] = L"BlueEndMainWindow";
 constexpr int ID_ADD_FOLDER = 1001, ID_REFRESH = 1002, ID_TOGGLE_FAVORITE = 1003;
 constexpr int ID_FAVORITES_ONLY = 1004, ID_REMOVE_SOURCE = 1005, ID_SET_COVER_FOLDER = 1006;
-constexpr int ID_EXIT = 1007, ID_ABOUT = 1008;
+constexpr int ID_EXIT = 1007, ID_ABOUT = 1008, ID_VIEW_GRID = 1009;
 constexpr int IDC_GAME_LIST = 2001, IDC_STATUS = 2002;
 HWND g_list{}, g_status{};
+HIMAGELIST g_cover_images{};
+ULONG_PTR g_gdiplus_token{};
+bool g_grid_view = false;
 HMENU g_library_menu{};
 GameLibrary g_library;
 std::vector<GameEntry> g_entries;
@@ -48,12 +53,26 @@ void AddColumn(int index, const wchar_t* title, int width) {
 void RefreshLibrary() {
     if (!g_list) return;
     g_entries = g_library.scan(g_favorites_only);
+    if (g_cover_images) ImageList_RemoveAll(g_cover_images);
     ListView_DeleteAllItems(g_list);
     for (std::size_t i = 0; i < g_entries.size(); ++i) {
         const auto& entry = g_entries[i];
         const std::wstring title = Utf8ToWide(entry.display_name);
         LVITEMW item{}; item.mask = LVIF_TEXT; item.iItem = static_cast<int>(i);
-        item.pszText = const_cast<wchar_t*>(title.c_str()); ListView_InsertItem(g_list, &item);
+        item.pszText = const_cast<wchar_t*>(title.c_str());
+        item.iImage = -1;
+        if (g_cover_images && !entry.cover_path.empty()) {
+            Gdiplus::Bitmap bitmap(entry.cover_path.c_str());
+            if (bitmap.GetLastStatus() == Gdiplus::Ok) {
+                HBITMAP cover_bitmap{};
+                if (bitmap.GetHBITMAP(Gdiplus::Color(255, 255, 255), &cover_bitmap) == Gdiplus::Ok && cover_bitmap) {
+                    const int image_index = ImageList_Add(g_cover_images, cover_bitmap, nullptr);
+                    if (image_index >= 0) { item.mask |= LVIF_IMAGE; item.iImage = image_index; }
+                    DeleteObject(cover_bitmap);
+                }
+            }
+        }
+        ListView_InsertItem(g_list, &item);
         const std::wstring format = entry.is_directory ? L"Extracted title" :
             (entry.format == blueend::library::GameFormat::Rpx ? L"RPX" :
              entry.format == blueend::library::GameFormat::Wud ? L"WUD" : L"WUX");
@@ -138,6 +157,8 @@ HMENU BuildMenus() {
     AppendMenuW(g_library_menu, MF_STRING, ID_FAVORITES_ONLY, L"Show favorites only");
     AppendMenuW(g_library_menu, MF_STRING, ID_REMOVE_SOURCE, L"Remove selected game's source directory...");
     AppendMenuW(g_library_menu, MF_STRING, ID_SET_COVER_FOLDER, L"Set local cover folder...");
+    AppendMenuW(g_library_menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(g_library_menu, MF_STRING, ID_VIEW_GRID, L"Toggle grid / details view");
     HMENU help = AddMenu(root, L"Help"); AppendMenuW(help, MF_STRING, ID_ABOUT, L"About BlueEnd");
     return root;
 }
@@ -150,6 +171,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(IDC_GAME_LIST), GetModuleHandleW(nullptr), nullptr);
         if (!g_list) return -1;
         ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
+        g_cover_images = ImageList_Create(96, 128, ILC_COLOR32, 16, 16);
+        if (g_cover_images) ListView_SetImageList(g_list, g_cover_images, LVSIL_NORMAL);
         AddColumn(0, L"Game / Title", 240); AddColumn(1, L"Format", 115); AddColumn(2, L"Title ID", 160);
         AddColumn(3, L"Cover", 85); AddColumn(4, L"Location", 420); AddColumn(5, L"Favorite", 80);
         g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT,
@@ -174,6 +197,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             CheckMenuItem(g_library_menu, ID_FAVORITES_ONLY, MF_BYCOMMAND | (g_favorites_only ? MF_CHECKED : MF_UNCHECKED));
             RefreshLibrary(); return 0;
         case ID_REMOVE_SOURCE: RemoveSelectedSource(hwnd); return 0;
+        case ID_VIEW_GRID:
+            g_grid_view = !g_grid_view;
+            SetWindowLongPtrW(g_list, GWL_STYLE, (GetWindowLongPtrW(g_list, GWL_STYLE) & ~LVS_TYPEMASK) |
+                (g_grid_view ? LVS_ICON : LVS_REPORT));
+            CheckMenuItem(g_library_menu, ID_VIEW_GRID, MF_BYCOMMAND | (g_grid_view ? MF_CHECKED : MF_UNCHECKED));
+            RefreshLibrary(); return 0;
         case ID_EXIT: DestroyWindow(hwnd); return 0;
         case ID_ABOUT:
             MessageBoxW(hwnd, L"BlueEnd 0.0.8b\nIndependent Nintendo Wii U emulator project.\n"
@@ -181,21 +210,24 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 L"About BlueEnd", MB_OK | MB_ICONINFORMATION); return 0;
         default: return 0;
         }
-    case WM_DESTROY: SaveLibrary(); PostQuitMessage(0); return 0;
+    case WM_DESTROY: SaveLibrary(); if (g_cover_images) ImageList_Destroy(g_cover_images); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 }
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    Gdiplus::GdiplusStartupInput gdiplus_input;
+    if (Gdiplus::GdiplusStartup(&g_gdiplus_token, &gdiplus_input, nullptr) != Gdiplus::Ok) g_gdiplus_token = 0;
     WNDCLASSEXW wc{sizeof(wc)}; wc.lpfnWndProc = WindowProc; wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1); wc.lpszClassName = kClassName;
-    if (!RegisterClassExW(&wc)) { CoUninitialize(); return 1; }
+    if (!RegisterClassExW(&wc)) { if (g_gdiplus_token) Gdiplus::GdiplusShutdown(g_gdiplus_token); CoUninitialize(); return 1; }
     HWND hwnd = CreateWindowExW(0, kClassName, L"BlueEnd — Nintendo Wii U Emulator",
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1100, 700, nullptr, BuildMenus(), instance, nullptr);
-    if (!hwnd) { CoUninitialize(); return 2; }
+    if (!hwnd) { if (g_gdiplus_token) Gdiplus::GdiplusShutdown(g_gdiplus_token); CoUninitialize(); return 2; }
     ShowWindow(hwnd, show); UpdateWindow(hwnd); MSG msg{};
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    if (g_gdiplus_token) Gdiplus::GdiplusShutdown(g_gdiplus_token);
     CoUninitialize(); return static_cast<int>(msg.wParam);
 }

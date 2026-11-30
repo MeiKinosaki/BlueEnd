@@ -10,7 +10,7 @@
 | Config persistence and v1 migration | Implemented in v0.0.8b; CI pending |
 | Configurable local cover folder | Implemented in v0.0.8b; CI pending |
 | PNG/JPG/JPEG/BMP cover file association | Implemented in v0.0.8b; not rendered in UI; CI pending |
-| Cover artwork rendering / grid view | Not implemented |
+| Cover artwork rendering | Implemented in v0.0.9b using GDI+ for local PNG/JPEG/BMP; Windows CI pending |\n| Grid / details view toggle | Implemented in v0.0.9b; Windows CI pending |
 | Online cover downloads | Not implemented |
 | WUD/WUX validation and decryption | Not implemented |
 | CPU Espresso / GPU Latte / Cafe OS | Not implemented |
