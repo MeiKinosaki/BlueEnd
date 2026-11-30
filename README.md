@@ -30,5 +30,5 @@ On non-Windows systems CMake builds the library and tests only; the GUI is Windo
 The extracted-title scanner uses a structural heuristic (`code`, `content`, `meta` directories) and a small XML tag reader, not a full XML parser. WUD/WUX files are identified by extension only: no validation, decryption or mounting is implemented. Cover matching associates existing local image files. v0.0.9b adds GDI+ local cover rendering and a grid/details view toggle. v0.0.10b adds name/Title ID search and sorting. Online downloads are not implemented. CPU Espresso, GPU Latte, Cafe OS, game execution, audio, input, GamePad and save states are not implemented. No portable release package is available yet.
 
 
-## RPX inspection (v0.0.12b)
-The initial RPX inspector validates the ELF32 big-endian Cafe OS executable header, PowerPC machine type, section-table bounds and section-name table. It does not decompress sections, resolve imports, map memory, execute code or boot games. A structurally valid RPX is not proof of game compatibility.
+## RPX inspection (v0.0.13b)
+The RPX inspector validates the ELF32 big-endian Cafe OS executable header, PowerPC machine type, section-table and payload bounds, and section-name string table. Synthetic tests cover a valid minimal file, invalid magic, truncated headers, an out-of-range section table and an out-of-range section. It does not decompress sections, resolve imports, map memory, execute code or boot games. A structurally valid RPX is not proof of game compatibility.

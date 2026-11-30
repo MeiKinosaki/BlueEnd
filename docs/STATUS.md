@@ -12,10 +12,11 @@
 | PNG/JPG/JPEG/BMP cover file association | Implemented; rendered locally by GDI+ in v0.0.9b |
 | Cover artwork rendering | Implemented in v0.0.9b using GDI+ for local PNG/JPEG/BMP; Windows CI passed |
 | Grid / details view toggle | Implemented in v0.0.9b; Windows CI passed |
-| Library search by name / Title ID | Implemented in v0.0.11b; Windows CI correction under validation |
-| Sorting by name / Title ID | Implemented in v0.0.11b; Windows CI correction under validation |
+| Library search by name / Title ID | Implemented in v0.0.11b; Windows CI passed |
+| Sorting by name / Title ID | Implemented in v0.0.11b; Windows CI passed |
 | Selected-title details panel | Added in v0.0.11b; Windows CI correction under validation |\n| Online cover downloads | Not implemented |
 | WUD/WUX validation and decryption | Not implemented |
 | CPU Espresso / GPU Latte / Cafe OS | Not implemented |
 | Audio / input / GamePad / save states | Not implemented |
-| RPX structural inspector | Implemented in v0.0.12b; Windows CI validation pending; no decompression or execution |\n| Portable release package | Not available yet |
+| RPX structural inspector | Implemented in v0.0.12b; Windows CI validation pending; no decompression or execution |\n| RPX parser regression tests | Valid minimal synthetic RPX, bad magic, truncated header, invalid table and invalid section bounds; v0.0.13b CI pending |
+| Portable release package | Not available yet |

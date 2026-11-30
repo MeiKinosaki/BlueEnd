@@ -1,8 +1,56 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "library/game_library.hpp"
 #include "loader/rpx_inspector.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
+#include <cstdint>
+#include <vector>
+
+namespace {
+void put16(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint16_t value) {
+    bytes[offset] = static_cast<std::uint8_t>(value >> 8);
+    bytes[offset + 1] = static_cast<std::uint8_t>(value);
+}
+void put32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
+    bytes[offset] = static_cast<std::uint8_t>(value >> 24);
+    bytes[offset + 1] = static_cast<std::uint8_t>(value >> 16);
+    bytes[offset + 2] = static_cast<std::uint8_t>(value >> 8);
+    bytes[offset + 3] = static_cast<std::uint8_t>(value);
+}
+std::vector<std::uint8_t> make_minimal_rpx() {
+    constexpr std::size_t header = 52, shoff = 52, shsize = 40;
+    constexpr std::size_t names_offset = header + 3 * shsize + 4;
+    const char names[] = "\\0.text\\0.shstrtab\\0";
+    constexpr std::size_t names_size = sizeof(names) - 1;
+    std::vector<std::uint8_t> bytes(names_offset + names_size, 0);
+    bytes[0] = 0x7f; bytes[1] = 'E'; bytes[2] = 'L'; bytes[3] = 'F';
+    bytes[4] = 1; bytes[5] = 2; bytes[6] = 1;
+    put16(bytes, 16, 0xFE01); put16(bytes, 18, 20);
+    put32(bytes, 20, 1); put32(bytes, 24, 0x1000);
+    put32(bytes, 32, static_cast<std::uint32_t>(shoff));
+    put16(bytes, 40, 52); put16(bytes, 46, 40);
+    put16(bytes, 48, 3); put16(bytes, 50, 2);
+    const auto text = shoff + shsize;
+    put32(bytes, text, 1); put32(bytes, text + 4, 1);
+    put32(bytes, text + 16, static_cast<std::uint32_t>(header + 3 * shsize));
+    put32(bytes, text + 20, 4);
+    const auto str = shoff + 2 * shsize;
+    put32(bytes, str, 7); put32(bytes, str + 4, 3);
+    put32(bytes, str + 16, static_cast<std::uint32_t>(names_offset));
+    put32(bytes, str + 20, static_cast<std::uint32_t>(names_size));
+    std::copy(std::begin(names), std::end(names), bytes.begin() + names_offset);
+    return bytes;
+}
+void write_bytes(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+}
+}
+
 
 int main() {
     namespace fs = std::filesystem;
@@ -63,11 +111,38 @@ int main() {
     GameLibrary migrated; assert(migrated.load_config(old_config));
     assert(migrated.directories().size() == 1 && migrated.cover_directory().empty());
 
-    // A short non-ELF file must be rejected without being mistaken for a loadable game.
+    // A structurally valid minimal ELF32 big-endian Cafe OS RPX is accepted.
+    const auto valid_rpx = root / "valid.rpx";
+    const auto valid_bytes = make_minimal_rpx();
+    write_bytes(valid_rpx, valid_bytes);
+    const auto valid_result = blueend::loader::inspect_rpx(valid_rpx);
+    assert(valid_result.valid);
+    assert(valid_result.info.entry_point == 0x1000);
+    assert(valid_result.info.section_count == 3);
+    assert(valid_result.info.section_names.size() == 3);
+    assert(valid_result.info.section_names[1] == ".text");
+    assert(valid_result.info.section_names[2] == ".shstrtab");
+
+    // Invalid magic and truncated headers must be rejected.
     const auto invalid_rpx = root / "invalid.rpx";
     { std::ofstream out(invalid_rpx, std::ios::binary); out << "not an RPX"; }
     const auto invalid_result = blueend::loader::inspect_rpx(invalid_rpx);
     assert(!invalid_result.valid && !invalid_result.error.empty());
+    const auto truncated_rpx = root / "truncated.rpx";
+    write_bytes(truncated_rpx, std::vector<std::uint8_t>(valid_bytes.begin(), valid_bytes.begin() + 20));
+    assert(!blueend::loader::inspect_rpx(truncated_rpx).valid);
+
+    // A section table pointing beyond EOF and a section with an out-of-file payload fail.
+    auto bad_table = valid_bytes;
+    put32(bad_table, 32, 0xFFFFFFF0u);
+    const auto bad_table_rpx = root / "bad-table.rpx";
+    write_bytes(bad_table_rpx, bad_table);
+    assert(!blueend::loader::inspect_rpx(bad_table_rpx).valid);
+    auto bad_section = valid_bytes;
+    put32(bad_section, 52 + 40 + 16, 0xFFFFFFF0u);
+    const auto bad_section_rpx = root / "bad-section.rpx";
+    write_bytes(bad_section_rpx, bad_section);
+    assert(!blueend::loader::inspect_rpx(bad_section_rpx).valid);
     fs::remove_all(root, ec);
     return 0;
 }

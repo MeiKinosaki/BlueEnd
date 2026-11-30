@@ -1,7 +1,8 @@
 #include "rpx_inspector.hpp"
+#include <algorithm>
 #include <array>
 #include <fstream>
-#include <limits>
+#include <utility>
 
 namespace blueend::loader {
 namespace {
@@ -65,12 +66,16 @@ RpxResult inspect_rpx(const std::filesystem::path& file) {
     const auto names_offset = be32(names_header + 16);
     const auto names_size = be32(names_header + 20);
     const auto names_type = be32(names_header + 4);
-    if (names_type != kShtStrtab || !range_ok(names_offset, names_size, size) || names_size == 0)
-        return fail("Invalid section-name string table.");
+    constexpr std::uint32_t kMaxSectionNameTable = 16u * 1024u * 1024u;
+    if (names_type != kShtStrtab || !range_ok(names_offset, names_size, size) ||
+        names_size == 0 || names_size > kMaxSectionNameTable)
+        return fail("Invalid or oversized section-name string table.");
     std::vector<char> names(names_size);
     in.seekg(static_cast<std::streamoff>(names_offset), std::ios::beg);
     in.read(names.data(), static_cast<std::streamsize>(names.size()));
     if (!in) return fail("Could not read section-name string table.");
+    if (names.front() != '\\0' || names.back() != '\\0')
+        return fail("Section-name string table must begin and end with null bytes.");
     RpxInfo info;
     info.entry_point = be32(header.data() + 24);
     info.section_count = shnum;
