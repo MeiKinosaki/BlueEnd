@@ -8,21 +8,24 @@ int main() {
     using blueend::library::GameFormat;
     using blueend::library::GameLibrary;
     const auto root = fs::temp_directory_path() / "blueend_library_test";
-    std::error_code ec;
-    fs::remove_all(root, ec);
+    const auto covers = root / "covers";
+    std::error_code ec; fs::remove_all(root, ec);
     fs::create_directories(root / "titles" / "ExtractedTitle" / "code");
     fs::create_directories(root / "titles" / "ExtractedTitle" / "content");
     fs::create_directories(root / "titles" / "ExtractedTitle" / "meta");
     std::ofstream(root / "titles" / "ExtractedTitle" / "meta" / "meta.xml")
-        << "<menu><longname_en>Test &amp; Demo Game</longname_en></menu>";
+        << "<menu><title_id>0005000012345678</title_id><longname_en>Test &amp; Demo Game</longname_en></menu>";
     std::ofstream(root / "game-one.RPX").put('x');
     std::ofstream(root / "game-two.wud").put('x');
     std::ofstream(root / "game-three.WUX").put('x');
     std::ofstream(root / "notes.txt").put('x');
+    fs::create_directories(covers);
+    std::ofstream(covers / "0005000012345678.png").put('x');
+    std::ofstream(covers / "game-one.jpg").put('x');
 
     GameLibrary library;
-    library.add_directory(root);
-    library.add_directory(root / ".");
+    library.add_directory(root); library.add_directory(root / ".");
+    library.set_cover_directory(covers);
     assert(library.directories().size() == 1);
     const auto entries = library.scan();
     assert(entries.size() == 4);
@@ -34,27 +37,30 @@ int main() {
         if (entry.is_directory) {
             found_folder = true;
             assert(entry.display_name == "Test & Demo Game");
+            assert(entry.title_id == "0005000012345678");
+            assert(entry.cover_path == covers / "0005000012345678.png");
         }
+        if (entry.path.filename() == "game-one.RPX")
+            assert(entry.cover_path == covers / "game-one.jpg");
     }
     assert(found_rpx && found_wud && found_wux && found_folder);
     const auto favorite = root / "game-one.RPX";
-    assert(library.set_favorite(favorite, true));
-    assert(library.is_favorite(favorite));
-    assert(library.set_favorite(favorite, true));
-    assert(library.favorites().size() == 1);
+    assert(library.set_favorite(favorite, true)); assert(library.is_favorite(favorite));
+    assert(library.set_favorite(favorite, true)); assert(library.favorites().size() == 1);
     const auto favorite_entries = library.scan(true);
-    assert(favorite_entries.size() == 1);
-    assert(favorite_entries.front().path == favorite);
+    assert(favorite_entries.size() == 1 && favorite_entries.front().path == favorite);
     const auto config = root / "library.ini";
     assert(library.save_config(config));
-    GameLibrary restored;
-    assert(restored.load_config(config));
+    GameLibrary restored; assert(restored.load_config(config));
     assert(restored.directories().size() == 1);
     assert(restored.is_favorite(favorite));
-    assert(restored.set_favorite(favorite, false));
-    assert(!restored.is_favorite(favorite));
-    assert(restored.remove_directory(root));
-    assert(restored.directories().empty());
+    assert(restored.cover_directory() == covers);
+    assert(restored.set_favorite(favorite, false)); assert(!restored.is_favorite(favorite));
+    assert(restored.remove_directory(root)); assert(restored.directories().empty());
+    const auto old_config = root / "old-library.ini";
+    { std::ofstream out(old_config); out << "BLUEEND_LIBRARY_1\nD \"" << root.string() << "\"\n"; }
+    GameLibrary migrated; assert(migrated.load_config(old_config));
+    assert(migrated.directories().size() == 1 && migrated.cover_directory().empty());
     fs::remove_all(root, ec);
     return 0;
 }

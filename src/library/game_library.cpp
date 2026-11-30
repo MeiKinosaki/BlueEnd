@@ -45,28 +45,29 @@ std::string read_tag(const std::string& xml, const std::string& tag) {
     const auto last = value.find_last_not_of(" \t\r\n");
     return value.substr(first, last - first + 1);
 }
-std::string read_title_name(const std::filesystem::path& title_dir) {
+struct Metadata { std::string name; std::string title_id; };
+Metadata read_metadata(const std::filesystem::path& title_dir) {
+    Metadata result;
     const auto metadata = title_dir / "meta" / "meta.xml";
     std::error_code ec;
-    if (!std::filesystem::is_regular_file(metadata, ec) || ec) return {};
+    if (!std::filesystem::is_regular_file(metadata, ec) || ec) return result;
     std::ifstream in(metadata, std::ios::binary);
-    if (!in) return {};
+    if (!in) return result;
     std::string xml((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (xml.size() > 1024 * 1024) return {};
+    if (xml.size() > 1024 * 1024) return result;
     for (const char* tag : {"longname_en", "shortname_en", "longname", "shortname"}) {
-        auto name = read_tag(xml, tag);
-        if (!name.empty()) return name;
+        result.name = read_tag(xml, tag);
+        if (!result.name.empty()) break;
     }
-    return {};
+    result.title_id = read_tag(xml, "title_id");
+    return result;
 }
 bool looks_like_extracted_title(const std::filesystem::path& path, std::error_code& ec) {
     bool code = false, content = false, meta = false;
     for (std::filesystem::directory_iterator it(path, ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_directory(ec) || ec) continue;
         const auto name = lower_ascii(it->path().filename().string());
-        code |= name == "code";
-        content |= name == "content";
-        meta |= name == "meta";
+        code |= name == "code"; content |= name == "content"; meta |= name == "meta";
     }
     return !ec && code && content && meta;
 }
@@ -76,6 +77,27 @@ GameFormat detect_format(const std::filesystem::path& path) {
     if (ext == ".wud") return GameFormat::Wud;
     if (ext == ".wux") return GameFormat::Wux;
     return GameFormat::Unknown;
+}
+std::filesystem::path find_cover(const std::filesystem::path& directory,
+                                 const std::string& title_id,
+                                 const std::filesystem::path& game_path) {
+    if (directory.empty()) return {};
+    std::vector<std::string> stems;
+    if (!title_id.empty()) stems.push_back(title_id);
+    if (game_path.has_stem()) {
+        const auto stem = game_path.stem().string();
+        if (std::find(stems.begin(), stems.end(), stem) == stems.end()) stems.push_back(stem);
+    }
+    const char* extensions[] = {".png", ".jpg", ".jpeg", ".bmp"};
+    std::error_code ec;
+    for (const auto& stem : stems) {
+        for (const char* ext : extensions) {
+            const auto candidate = directory / (stem + ext);
+            if (std::filesystem::is_regular_file(candidate, ec) && !ec) return candidate;
+            ec.clear();
+        }
+    }
+    return {};
 }
 }
 void GameLibrary::add_directory(std::filesystem::path directory) {
@@ -91,6 +113,10 @@ bool GameLibrary::remove_directory(const std::filesystem::path& directory) {
     return true;
 }
 const std::vector<std::filesystem::path>& GameLibrary::directories() const noexcept { return directories_; }
+void GameLibrary::set_cover_directory(std::filesystem::path directory) {
+    cover_directory_ = directory.empty() ? std::filesystem::path{} : directory.lexically_normal();
+}
+const std::filesystem::path& GameLibrary::cover_directory() const noexcept { return cover_directory_; }
 std::vector<GameEntry> GameLibrary::scan(bool favorites_only) const {
     std::vector<GameEntry> entries;
     for (const auto& root : directories_) {
@@ -107,16 +133,20 @@ std::vector<GameEntry> GameLibrary::scan(bool favorites_only) const {
                 std::error_code inspect_error;
                 if (looks_like_extracted_title(path, inspect_error)) {
                     if (!favorites_only || is_favorite(path)) {
-                        auto name = read_title_name(path);
-                        if (name.empty()) name = path.filename().string();
-                        entries.push_back({path, std::move(name), GameFormat::Rpx, true});
+                        auto metadata = read_metadata(path);
+                        if (metadata.name.empty()) metadata.name = path.filename().string();
+                        auto cover = find_cover(cover_directory_, metadata.title_id, path);
+                        entries.push_back({path, std::move(metadata.name), std::move(metadata.title_id),
+                                           std::move(cover), GameFormat::Rpx, true});
                     }
                     it.disable_recursion_pending();
                 }
             } else {
                 const auto format = detect_format(path);
-                if (format != GameFormat::Unknown && (!favorites_only || is_favorite(path)))
-                    entries.push_back({path, path.filename().string(), format, false});
+                if (format != GameFormat::Unknown && (!favorites_only || is_favorite(path))) {
+                    auto cover = find_cover(cover_directory_, {}, path);
+                    entries.push_back({path, path.filename().string(), {}, std::move(cover), format, false});
+                }
             }
             it.increment(ec);
         }
@@ -139,29 +169,32 @@ const std::vector<std::filesystem::path>& GameLibrary::favorites() const noexcep
 bool GameLibrary::save_config(const std::filesystem::path& file) const {
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     if (!out) return false;
-    out << "BLUEEND_LIBRARY_1\n";
+    out << "BLUEEND_LIBRARY_2\n";
     for (const auto& path : directories_) out << "D " << std::quoted(path.string()) << '\n';
     for (const auto& path : favorites_) out << "F " << std::quoted(path.string()) << '\n';
+    if (!cover_directory_.empty()) out << "C " << std::quoted(cover_directory_.string()) << '\n';
     return out.good();
 }
 bool GameLibrary::load_config(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
     if (!in) return false;
     std::string header;
-    if (!std::getline(in, header) || header != "BLUEEND_LIBRARY_1") return false;
+    if (!std::getline(in, header) || (header != "BLUEEND_LIBRARY_1" && header != "BLUEEND_LIBRARY_2")) return false;
     std::vector<std::filesystem::path> dirs, favs;
+    std::filesystem::path covers;
     char kind{};
     std::string value;
     while (in >> kind >> std::quoted(value)) {
         if (value.empty()) continue;
         auto path = std::filesystem::path(value).lexically_normal();
-        auto& target = kind == 'D' ? dirs : favs;
-        if ((kind == 'D' || kind == 'F') && !contains_path(target, path))
-            target.push_back(std::move(path));
+        if (kind == 'D' && !contains_path(dirs, path)) dirs.push_back(std::move(path));
+        else if (kind == 'F' && !contains_path(favs, path)) favs.push_back(std::move(path));
+        else if (kind == 'C') covers = std::move(path);
     }
     if (!in.eof()) return false;
     directories_ = std::move(dirs);
     favorites_ = std::move(favs);
+    cover_directory_ = std::move(covers);
     return true;
 }
 const char* format_name(GameFormat format) noexcept {

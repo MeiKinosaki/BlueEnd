@@ -3,11 +3,15 @@
 Independent Nintendo Wii U emulator project for Windows 10/11 x64, designed with a lightweight native frontend and no AVX2 requirement.
 
 ## Milestones
-- **v0.0.3b:** Native Win32 window scaffold and 12 menu groups; Windows CI passed.
+- **v0.0.3b:** Native Win32 window scaffold and menu groups; Windows CI passed.
 - **v0.0.4b:** RPX/WUD/WUX discovery backend; Windows CI passed.
 - **v0.0.5b:** Favorites, configuration persistence and library tests; Windows CI passed.
 - **v0.0.6b:** Win32 library view, folder picker, refresh and favorite toggle; Windows CI passed.
-- **v0.0.7b:** Favorites-only filtering, source-directory removal and initial extracted-title name reading from meta.xml; Windows CI validation pending.
+- **v0.0.7b:** Favorites-only filtering, source-directory removal and initial meta.xml name reader; Windows CI passed.
+- **v0.0.8b:** Title ID extraction, configurable local cover directory and cover-file association; Windows CI validation pending.
+
+## Local cover naming
+Place images in a selected cover folder. Supported extensions are `.png`, `.jpg`, `.jpeg` and `.bmp`. Extracted titles are matched by title ID first; disc/container files are matched by filename without extension. The current UI reports whether a matching cover exists; it does not render cover artwork yet.
 
 ## Build and test
 Windows 10/11 x64 with Visual Studio C++ Build Tools and CMake 3.20+:
@@ -16,7 +20,7 @@ cmake -S . -B build -A x64 -DBUILD_TESTING=ON
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
-On non-Windows systems CMake builds the portable library and tests only; the GUI is Windows-specific.
+On non-Windows systems CMake builds the library and tests only; the GUI is Windows-specific.
 
 ## Current limitations
-The library detects RPX/WUD/WUX file extensions and extracted-title folder candidates by checking for `code`, `content` and `meta` subdirectories. For extracted folders it reads the first available `longname_en`, `shortname_en`, `longname` or `shortname` element from `meta/meta.xml`; this is a small metadata reader, not a complete XML/title parser. Favorites filtering and removal of registered source directories are supported. The app does not decrypt WUD/WUX images, load or execute games, or provide compatibility. CPU Espresso, GPU Latte, Cafe OS, audio, input, GamePad and save states are not implemented. No portable release package is available yet.
+The extracted-title scanner uses a structural heuristic (`code`, `content`, `meta` directories) and a small XML tag reader, not a full XML parser. WUD/WUX files are identified by extension only: no validation, decryption or mounting is implemented. Cover matching only associates existing local image files and does not display or download them. CPU Espresso, GPU Latte, Cafe OS, game execution, audio, input, GamePad and save states are not implemented. No portable release package is available yet.
