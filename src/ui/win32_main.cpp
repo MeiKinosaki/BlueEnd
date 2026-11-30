@@ -1,10 +1,8 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
 #include <windows.h>
 #include <commctrl.h>
 #include <shlobj.h>
 #include <gdiplus.h>
-#include <commctrl.h>
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -17,8 +15,11 @@ constexpr wchar_t kClassName[] = L"BlueEndMainWindow";
 constexpr int ID_ADD_FOLDER = 1001, ID_REFRESH = 1002, ID_TOGGLE_FAVORITE = 1003;
 constexpr int ID_FAVORITES_ONLY = 1004, ID_REMOVE_SOURCE = 1005, ID_SET_COVER_FOLDER = 1006;
 constexpr int ID_EXIT = 1007, ID_ABOUT = 1008, ID_VIEW_GRID = 1009;
+constexpr int ID_SORT_NAME = 1010, ID_SORT_TITLE_ID = 1011;
+constexpr int IDC_SEARCH = 2003;
 constexpr int IDC_GAME_LIST = 2001, IDC_STATUS = 2002;
-HWND g_list{}, g_status{};
+HWND g_list{}, g_status{}, g_search{};
+bool g_sort_by_id = false;
 HIMAGELIST g_cover_images{};
 ULONG_PTR g_gdiplus_token{};
 bool g_grid_view = false;
@@ -53,6 +54,21 @@ void AddColumn(int index, const wchar_t* title, int width) {
 void RefreshLibrary() {
     if (!g_list) return;
     g_entries = g_library.scan(g_favorites_only);
+    if (g_sort_by_id) std::stable_sort(g_entries.begin(), g_entries.end(), [](const GameEntry& a, const GameEntry& b) { return a.title_id < b.title_id; });
+    wchar_t query_buffer[256]{};
+    if (g_search) GetWindowTextW(g_search, query_buffer, static_cast<int>(std::size(query_buffer)));
+    const std::wstring query(query_buffer);
+    const auto contains_query = [&query](const GameEntry& entry) {
+        if (query.empty()) return true;
+        std::wstring name = Utf8ToWide(entry.display_name);
+        std::wstring id = Utf8ToWide(entry.title_id);
+        std::transform(name.begin(), name.end(), name.begin(), towlower);
+        std::wstring needle = query;
+        std::transform(needle.begin(), needle.end(), needle.begin(), towlower);
+        std::transform(id.begin(), id.end(), id.begin(), towlower);
+        return name.find(needle) != std::wstring::npos || id.find(needle) != std::wstring::npos;
+    };
+    g_entries.erase(std::remove_if(g_entries.begin(), g_entries.end(), [&](const GameEntry& entry) { return !contains_query(entry); }), g_entries.end());
     if (g_cover_images) ImageList_RemoveAll(g_cover_images);
     ListView_DeleteAllItems(g_list);
     for (std::size_t i = 0; i < g_entries.size(); ++i) {
@@ -159,6 +175,9 @@ HMENU BuildMenus() {
     AppendMenuW(g_library_menu, MF_STRING, ID_SET_COVER_FOLDER, L"Set local cover folder...");
     AppendMenuW(g_library_menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(g_library_menu, MF_STRING, ID_VIEW_GRID, L"Toggle grid / details view");
+    HMENU sort = AddMenu(root, L"Sort");
+    AppendMenuW(sort, MF_STRING, ID_SORT_NAME, L"By game name");
+    AppendMenuW(sort, MF_STRING, ID_SORT_TITLE_ID, L"By Title ID");
     HMENU help = AddMenu(root, L"Help"); AppendMenuW(help, MF_STRING, ID_ABOUT, L"About BlueEnd");
     return root;
 }
@@ -190,7 +209,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         switch (LOWORD(wParam)) {
         case ID_ADD_FOLDER: SelectFolder(hwnd, L"Select a folder containing Wii U games", false); return 0;
         case ID_SET_COVER_FOLDER: SelectFolder(hwnd, L"Select a folder containing local cover images", true); return 0;
-        case ID_REFRESH: RefreshLibrary(); return 0;
+        case ID_REFRESH: RefreshLibrary(); return 0;\n        case ID_SORT_NAME: g_sort_by_id = false; RefreshLibrary(); return 0;\n        case ID_SORT_TITLE_ID: g_sort_by_id = true; RefreshLibrary(); return 0;
         case ID_TOGGLE_FAVORITE: ToggleFavorite(); return 0;
         case ID_FAVORITES_ONLY:
             g_favorites_only = !g_favorites_only;
@@ -206,7 +225,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case ID_EXIT: DestroyWindow(hwnd); return 0;
         case ID_ABOUT:
             MessageBoxW(hwnd, L"BlueEnd 0.0.8b\nIndependent Nintendo Wii U emulator project.\n"
-                L"Local cover indexing and basic title metadata are available; game execution is not implemented.",
+                L"Local covers, library search and sorting are available; game execution is not implemented.",
                 L"About BlueEnd", MB_OK | MB_ICONINFORMATION); return 0;
         default: return 0;
         }
