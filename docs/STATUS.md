@@ -23,3 +23,5 @@
 
 | RPX section metadata | Implemented in v0.0.14b; Windows CI pending |
 | RPX load-plan validation | Implemented in v0.0.14b; synthetic tests pending; no memory mapping or execution |
+
+| RPX host-buffer segment materialization | Added in v0.0.14b; CI pending; not guest virtual memory |

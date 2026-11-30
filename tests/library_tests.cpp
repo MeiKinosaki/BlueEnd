@@ -147,6 +147,16 @@ int main() {
     assert(plan.segments[1].zero_fill);
     assert(!blueend::loader::build_rpx_load_plan(valid_rpx, 19).valid);
 
+    const auto loaded = blueend::loader::load_rpx_segments(valid_rpx);
+    assert(loaded.valid);
+    assert(loaded.entry_point == 0x1000);
+    assert(loaded.total_memory_size == 20);
+    assert(loaded.segments.size() == 2);
+    assert(loaded.segments[0].bytes.size() == 4);
+    assert(loaded.segments[1].bytes.size() == 16);
+    assert(std::all_of(loaded.segments[1].bytes.begin(), loaded.segments[1].bytes.end(),
+                       [](std::uint8_t value) { return value == 0; }));
+
     auto bad_alignment = valid_bytes;
     put32(bad_alignment, 52 + 40 + 32, 3);
     const auto bad_alignment_rpx = root / "bad-alignment.rpx";

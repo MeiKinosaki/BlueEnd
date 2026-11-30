@@ -36,3 +36,6 @@ The RPX inspector validates the ELF32 big-endian Cafe OS executable header, Powe
 
 ## RPX load planning (v0.0.14b)
 The RPX parser now records section type, flags, virtual address, file offset, size and alignment. The load-plan builder selects non-empty SHF_ALLOC sections, checks 32-bit address bounds, power-of-two alignment, executable entry-point coverage and a configurable memory budget. SHT_NOBITS sections are represented as zero-fill segments. This is a validated layout plan only: it does not decompress RPX sections, apply relocations, resolve imports, allocate emulator memory or execute instructions. Tests use synthetic ELF/RPX fixtures and do not establish compatibility with commercial titles.
+
+### RPX segment materialization
+The loader can now materialize the validated allocatable section plan into independent host buffers: file-backed section bytes are read and SHT_NOBITS regions are zero-filled. The operation is bounded by a configurable memory budget (256 MiB default). These buffers are not yet mapped into a Wii U guest address space. RPX compression/decompression, relocations, imports, guest memory protection and CPU execution remain unsupported.

@@ -149,4 +149,58 @@ RpxLoadPlan build_rpx_load_plan(const std::filesystem::path& file, std::uint64_t
     plan.valid = true;
     return plan;
 }
+RpxImage load_rpx_segments(const std::filesystem::path& file, std::uint64_t max_memory_bytes) {
+    const auto plan = build_rpx_load_plan(file, max_memory_bytes);
+    if (!plan.valid) {
+        RpxImage failed;
+        failed.error = plan.error;
+        return failed;
+    }
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        RpxImage failed;
+        failed.error = "Could not reopen RPX file for segment loading.";
+        return failed;
+    }
+    std::error_code ec;
+    const auto file_size = std::filesystem::file_size(file, ec);
+    if (ec) {
+        RpxImage failed;
+        failed.error = "Could not determine RPX file size during segment loading.";
+        return failed;
+    }
+    RpxImage image;
+    image.entry_point = plan.entry_point;
+    image.total_memory_size = plan.total_memory_size;
+    image.segments.reserve(plan.segments.size());
+    for (const auto& segment : plan.segments) {
+        if (segment.file_size > segment.memory_size ||
+            !range_ok(segment.file_offset, segment.file_size, file_size)) {
+            RpxImage failed;
+            failed.error = "Segment file range is invalid during loading.";
+            return failed;
+        }
+        RpxLoadedSegment loaded;
+        loaded.section_index = segment.section_index;
+        loaded.name = segment.name;
+        loaded.load_address = segment.load_address;
+        loaded.flags = segment.flags;
+        loaded.alignment = segment.alignment;
+        loaded.bytes.assign(segment.memory_size, 0);
+        if (segment.file_size != 0) {
+            in.clear();
+            in.seekg(static_cast<std::streamoff>(segment.file_offset), std::ios::beg);
+            in.read(reinterpret_cast<char*>(loaded.bytes.data()),
+                    static_cast<std::streamsize>(segment.file_size));
+            if (!in || static_cast<std::uint32_t>(in.gcount()) != segment.file_size) {
+                RpxImage failed;
+                failed.error = "Could not read complete RPX section payload.";
+                return failed;
+            }
+        }
+        image.segments.push_back(std::move(loaded));
+    }
+    image.valid = true;
+    return image;
+}
 }
