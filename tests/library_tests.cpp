@@ -108,7 +108,7 @@ int main() {
     assert(restored.set_favorite(favorite, false)); assert(!restored.is_favorite(favorite));
     assert(restored.remove_directory(root)); assert(restored.directories().empty());
     const auto old_config = root / "old-library.ini";
-    { std::ofstream out(old_config); out << "BLUEEND_LIBRARY_1\nD " << std::quoted(root.string()) << '\n'; }
+    { std::ofstream out(old_config); out << "BLUEEND_LIBRARY_1\nD " << std::quoted(root.generic_string()) << '\n'; }
     GameLibrary migrated; assert(migrated.load_config(old_config));
     assert(migrated.directories().size() == 1 && migrated.cover_directory().empty());
 

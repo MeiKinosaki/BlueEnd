@@ -170,8 +170,8 @@ bool GameLibrary::save_config(const std::filesystem::path& file) const {
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     if (!out) return false;
     out << "BLUEEND_LIBRARY_2\n";
-    for (const auto& path : directories_) out << "D " << std::quoted(path.string()) << '\n';
-    for (const auto& path : favorites_) out << "F " << std::quoted(path.string()) << '\n';
+    for (const auto& path : directories_) out << "D " << std::quoted(path.generic_string()) << '\n';
+    for (const auto& path : favorites_) out << "F " << std::quoted(path.generic_string()) << '\n';
     if (!cover_directory_.empty()) out << "C " << std::quoted(cover_directory_.string()) << '\n';
     return out.good();
 }
