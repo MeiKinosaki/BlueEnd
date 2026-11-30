@@ -24,8 +24,9 @@ void put32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t v
 }
 std::vector<std::uint8_t> make_minimal_rpx() {
     constexpr std::size_t header = 52, shoff = 52, shsize = 40;
-    constexpr std::size_t names_offset = header + 3 * shsize + 4;
-    const char names[] = "\0.text\0.shstrtab\0";
+    constexpr std::size_t payload_offset = header + 4 * shsize;
+    constexpr std::size_t names_offset = payload_offset + 4;
+    const char names[] = "\0.text\0.bss\0.shstrtab\0";
     constexpr std::size_t names_size = sizeof(names) - 1;
     std::vector<std::uint8_t> bytes(names_offset + names_size, 0);
     bytes[0] = 0x7f; bytes[1] = 'E'; bytes[2] = 'L'; bytes[3] = 'F';
@@ -35,17 +36,20 @@ std::vector<std::uint8_t> make_minimal_rpx() {
     put32(bytes, 32, static_cast<std::uint32_t>(shoff));
     put16(bytes, 40, 52); put16(bytes, 46, 40);
     put16(bytes, 48, 4); put16(bytes, 50, 3);
+
     const auto text = shoff + shsize;
     put32(bytes, text, 1); put32(bytes, text + 4, 1);
     put32(bytes, text + 8, 6); put32(bytes, text + 12, 0x1000);
     put32(bytes, text + 16, static_cast<std::uint32_t>(payload_offset));
     put32(bytes, text + 20, 4); put32(bytes, text + 32, 4);
+
     const auto bss = shoff + 2 * shsize;
     put32(bytes, bss, 7); put32(bytes, bss + 4, 8);
     put32(bytes, bss + 8, 3); put32(bytes, bss + 12, 0x2000);
     put32(bytes, bss + 20, 16); put32(bytes, bss + 32, 16);
+
     const auto str = shoff + 3 * shsize;
-    put32(bytes, str, 11); put32(bytes, str + 4, 3);
+    put32(bytes, str, 12); put32(bytes, str + 4, 3);
     put32(bytes, str + 16, static_cast<std::uint32_t>(names_offset));
     put32(bytes, str + 20, static_cast<std::uint32_t>(names_size));
     std::copy(std::begin(names), std::end(names), bytes.begin() + names_offset);

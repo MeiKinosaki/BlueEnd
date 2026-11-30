@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <limits>
 #include <utility>
 
 namespace blueend::loader {
