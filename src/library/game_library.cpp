@@ -180,7 +180,9 @@ bool GameLibrary::load_config(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
     if (!in) return false;
     std::string header;
-    if (!std::getline(in, header) || (header != "BLUEEND_LIBRARY_1" && header != "BLUEEND_LIBRARY_2")) return false;
+    if (!std::getline(in, header)) return false;
+    if (!header.empty() && header.back() == '\r') header.pop_back();
+    if (header != "BLUEEND_LIBRARY_1" && header != "BLUEEND_LIBRARY_2") return false;
     std::vector<std::filesystem::path> dirs, favs;
     std::filesystem::path covers;
     std::string line;
