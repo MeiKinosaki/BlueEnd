@@ -173,7 +173,7 @@ bool GameLibrary::save_config(const std::filesystem::path& file) const {
     out << "BLUEEND_LIBRARY_2\n";
     for (const auto& path : directories_) out << "D " << std::quoted(path.generic_string()) << '\n';
     for (const auto& path : favorites_) out << "F " << std::quoted(path.generic_string()) << '\n';
-    if (!cover_directory_.empty()) out << "C " << std::quoted(cover_directory_.string()) << '\n';
+    if (!cover_directory_.empty()) out << "C " << std::quoted(cover_directory_.generic_string()) << '\n';
     return out.good();
 }
 bool GameLibrary::load_config(const std::filesystem::path& file) {
@@ -190,8 +190,8 @@ bool GameLibrary::load_config(const std::filesystem::path& file) {
         char kind{};
         std::string value;
         if (!(row >> kind >> std::quoted(value))) return false;
-        row >> std::ws;
-        if (!row.eof()) return false;
+        std::string extra;
+        if (row >> extra) return false;
         if (value.empty()) continue;
         auto path = std::filesystem::path(value).lexically_normal();
         if (kind == 'D' && !contains_path(dirs, path)) dirs.push_back(std::move(path));
