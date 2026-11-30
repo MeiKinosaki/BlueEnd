@@ -200,7 +200,23 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         g_config_path = ConfigPath(); if (!g_config_path.empty()) g_library.load_config(g_config_path);
         RefreshLibrary(); return 0;
     }
-    case WM_NOTIFY: {\n        const auto* header = reinterpret_cast<const NMHDR*>(lParam);\n        if (header && header->hwndFrom == g_list && header->code == LVN_ITEMCHANGED) {\n            const auto* change = reinterpret_cast<const NMLISTVIEW*>(lParam);\n            if ((change->uNewState & LVIS_SELECTED) && change->iItem >= 0 && static_cast<std::size_t>(change->iItem) < g_entries.size()) {\n                const auto& entry = g_entries[static_cast<std::size_t>(change->iItem)];\n                const std::wstring details = L\"Name: \" + Utf8ToWide(entry.display_name) + L\"   |   Title ID: \" + Utf8ToWide(entry.title_id) + L\"   |   Format: \" + Utf8ToWide(blueend::library::format_name(entry.format)) + L\"\\nPath: \" + entry.path.wstring();\n                if (g_details) SetWindowTextW(g_details, details.c_str());\n            }\n        }\n        return 0;\n    }\n    case WM_SIZE: {
+    case WM_NOTIFY: {
+        const auto* header = reinterpret_cast<const NMHDR*>(lParam);
+        if (header && header->hwndFrom == g_list && header->code == LVN_ITEMCHANGED) {
+            const auto* change = reinterpret_cast<const NMLISTVIEW*>(lParam);
+            if ((change->uNewState & LVIS_SELECTED) && change->iItem >= 0 &&
+                static_cast<std::size_t>(change->iItem) < g_entries.size()) {
+                const auto& entry = g_entries[static_cast<std::size_t>(change->iItem)];
+                const std::wstring details = L"Name: " + Utf8ToWide(entry.display_name) +
+                    L"   |   Title ID: " + Utf8ToWide(entry.title_id) +
+                    L"   |   Format: " + Utf8ToWide(blueend::library::format_name(entry.format)) +
+                    L"\nPath: " + entry.path.wstring();
+                if (g_details) SetWindowTextW(g_details, details.c_str());
+            }
+        }
+        return 0;
+    }
+    case WM_SIZE: {
         const int width = LOWORD(lParam), height = HIWORD(lParam);
         if (g_status) MoveWindow(g_status, 8, 8, width - 16, 22, TRUE);
         if (g_list) MoveWindow(g_list, 8, 36, width - 16, height - 44, TRUE);
