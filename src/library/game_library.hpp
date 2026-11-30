@@ -26,6 +26,10 @@ public:
     const std::vector<std::filesystem::path>& favorites() const noexcept;
     bool save_config(const std::filesystem::path& file) const;
     bool load_config(const std::filesystem::path& file);
+private:
+    std::vector<std::filesystem::path> directories_;
+    std::vector<std::filesystem::path> favorites_;
+    std::filesystem::path cover_directory_;
 };
 const char* format_name(GameFormat format) noexcept;
 }
