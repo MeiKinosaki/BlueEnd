@@ -3,6 +3,7 @@
 #include <cctype>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <system_error>
 
 namespace blueend::library {
@@ -11,6 +12,52 @@ std::string lower_ascii(std::string value) {
     std::transform(value.begin(), value.end(), value.begin(),
         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return value;
+}
+bool contains_path(const std::vector<std::filesystem::path>& values,
+                   const std::filesystem::path& path) {
+    return std::find(values.begin(), values.end(), path.lexically_normal()) != values.end();
+}
+std::string decode_xml_entities(std::string value) {
+    const std::pair<const char*, const char*> entities[] = {
+        {"&amp;", "&"}, {"&lt;", "<"}, {"&gt;", ">"},
+        {"&quot;", "\""}, {"&apos;", "'"}
+    };
+    for (const auto& entity : entities) {
+        std::size_t pos = 0;
+        while ((pos = value.find(entity.first, pos)) != std::string::npos) {
+            value.replace(pos, std::char_traits<char>::length(entity.first), entity.second);
+            pos += std::char_traits<char>::length(entity.second);
+        }
+    }
+    return value;
+}
+std::string read_tag(const std::string& xml, const std::string& tag) {
+    const std::string open = "<" + tag + ">";
+    const std::string close = "</" + tag + ">";
+    const auto begin = xml.find(open);
+    if (begin == std::string::npos) return {};
+    const auto value_begin = begin + open.size();
+    const auto end = xml.find(close, value_begin);
+    if (end == std::string::npos) return {};
+    auto value = decode_xml_entities(xml.substr(value_begin, end - value_begin));
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const auto last = value.find_last_not_of(" \t\r\n");
+    return value.substr(first, last - first + 1);
+}
+std::string read_title_name(const std::filesystem::path& title_dir) {
+    const auto metadata = title_dir / "meta" / "meta.xml";
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(metadata, ec) || ec) return {};
+    std::ifstream in(metadata, std::ios::binary);
+    if (!in) return {};
+    std::string xml((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (xml.size() > 1024 * 1024) return {};
+    for (const char* tag : {"longname_en", "shortname_en", "longname", "shortname"}) {
+        auto name = read_tag(xml, tag);
+        if (!name.empty()) return name;
+    }
+    return {};
 }
 bool looks_like_extracted_title(const std::filesystem::path& path, std::error_code& ec) {
     bool code = false, content = false, meta = false;
@@ -23,17 +70,12 @@ bool looks_like_extracted_title(const std::filesystem::path& path, std::error_co
     }
     return !ec && code && content && meta;
 }
-GameFormat detect_format(const std::filesystem::path& path, bool is_directory) {
-    if (is_directory) return GameFormat::Unknown;
+GameFormat detect_format(const std::filesystem::path& path) {
     const auto ext = lower_ascii(path.extension().string());
     if (ext == ".rpx") return GameFormat::Rpx;
     if (ext == ".wud") return GameFormat::Wud;
     if (ext == ".wux") return GameFormat::Wux;
     return GameFormat::Unknown;
-}
-bool contains_path(const std::vector<std::filesystem::path>& values,
-                   const std::filesystem::path& path) {
-    return std::find(values.begin(), values.end(), path.lexically_normal()) != values.end();
 }
 }
 void GameLibrary::add_directory(std::filesystem::path directory) {
@@ -49,7 +91,7 @@ bool GameLibrary::remove_directory(const std::filesystem::path& directory) {
     return true;
 }
 const std::vector<std::filesystem::path>& GameLibrary::directories() const noexcept { return directories_; }
-std::vector<GameEntry> GameLibrary::scan() const {
+std::vector<GameEntry> GameLibrary::scan(bool favorites_only) const {
     std::vector<GameEntry> entries;
     for (const auto& root : directories_) {
         std::error_code ec;
@@ -64,12 +106,16 @@ std::vector<GameEntry> GameLibrary::scan() const {
             if (is_dir) {
                 std::error_code inspect_error;
                 if (looks_like_extracted_title(path, inspect_error)) {
-                    entries.push_back({path, path.filename().string(), GameFormat::Rpx, true});
+                    if (!favorites_only || is_favorite(path)) {
+                        auto name = read_title_name(path);
+                        if (name.empty()) name = path.filename().string();
+                        entries.push_back({path, std::move(name), GameFormat::Rpx, true});
+                    }
                     it.disable_recursion_pending();
                 }
             } else {
-                const auto format = detect_format(path, false);
-                if (format != GameFormat::Unknown)
+                const auto format = detect_format(path);
+                if (format != GameFormat::Unknown && (!favorites_only || is_favorite(path)))
                     entries.push_back({path, path.filename().string(), format, false});
             }
             it.increment(ec);

@@ -8,32 +8,23 @@
 #include <vector>
 #include "library/game_library.hpp"
 
-#pragma comment(lib, "comctl32.lib")
-#pragma comment(lib, "shell32.lib")
-#pragma comment(lib, "ole32.lib")
-
 namespace {
 using blueend::library::GameEntry;
 using blueend::library::GameLibrary;
 constexpr wchar_t kClassName[] = L"BlueEndMainWindow";
-constexpr int ID_ADD_FOLDER = 1001;
-constexpr int ID_REFRESH = 1002;
-constexpr int ID_TOGGLE_FAVORITE = 1003;
-constexpr int ID_EXIT = 1004;
-constexpr int ID_ABOUT = 1005;
-constexpr int IDC_GAME_LIST = 2001;
-constexpr int IDC_STATUS = 2002;
-
-HWND g_list{};
-HWND g_status{};
+constexpr int ID_ADD_FOLDER = 1001, ID_REFRESH = 1002, ID_TOGGLE_FAVORITE = 1003;
+constexpr int ID_FAVORITES_ONLY = 1004, ID_REMOVE_SOURCE = 1005, ID_EXIT = 1006, ID_ABOUT = 1007;
+constexpr int IDC_GAME_LIST = 2001, IDC_STATUS = 2002;
+HWND g_list{}, g_status{};
+HMENU g_library_menu{};
 GameLibrary g_library;
 std::vector<GameEntry> g_entries;
 std::filesystem::path g_config_path;
+bool g_favorites_only = false;
 
 std::filesystem::path ConfigPath() {
     PWSTR app_data = nullptr;
-    if (FAILED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr, &app_data)))
-        return {};
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr, &app_data))) return {};
     std::filesystem::path dir = std::filesystem::path(app_data) / L"BlueEnd";
     CoTaskMemFree(app_data);
     std::error_code ec;
@@ -41,41 +32,43 @@ std::filesystem::path ConfigPath() {
     if (ec) return {};
     return dir / L"library.ini";
 }
-void SetStatus(const std::wstring& value) {
-    if (g_status) SetWindowTextW(g_status, value.c_str());
+std::wstring Utf8ToWide(const std::string& value) {
+    if (value.empty()) return {};
+    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.c_str(), -1, nullptr, 0);
+    if (count <= 0) return std::filesystem::path(value).wstring();
+    std::wstring result(static_cast<std::size_t>(count), L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.c_str(), -1, result.data(), count);
+    result.pop_back();
+    return result;
 }
+void SetStatus(const std::wstring& value) { if (g_status) SetWindowTextW(g_status, value.c_str()); }
 void AddColumn(int index, const wchar_t* title, int width) {
     LVCOLUMNW col{};
     col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
-    col.pszText = const_cast<wchar_t*>(title);
-    col.cx = width;
-    col.iSubItem = index;
+    col.pszText = const_cast<wchar_t*>(title); col.cx = width; col.iSubItem = index;
     ListView_InsertColumn(g_list, index, &col);
 }
 void RefreshLibrary() {
     if (!g_list) return;
-    g_entries = g_library.scan();
+    g_entries = g_library.scan(g_favorites_only);
     ListView_DeleteAllItems(g_list);
     for (std::size_t i = 0; i < g_entries.size(); ++i) {
         const auto& entry = g_entries[i];
-        const std::wstring title = entry.path.filename().wstring();
+        const std::wstring title = Utf8ToWide(entry.display_name);
         LVITEMW item{};
-        item.mask = LVIF_TEXT;
-        item.iItem = static_cast<int>(i);
+        item.mask = LVIF_TEXT; item.iItem = static_cast<int>(i);
         item.pszText = const_cast<wchar_t*>(title.c_str());
         ListView_InsertItem(g_list, &item);
-
-        const std::wstring format = entry.is_directory ? L"Extracted title candidate" :
+        const std::wstring format = entry.is_directory ? L"Extracted title" :
             (entry.format == blueend::library::GameFormat::Rpx ? L"RPX" :
-             entry.format == blueend::library::GameFormat::Wud ? L"WUD" :
-             entry.format == blueend::library::GameFormat::Wux ? L"WUX" : L"Unknown");
+             entry.format == blueend::library::GameFormat::Wud ? L"WUD" : L"WUX");
         const std::wstring location = entry.path.parent_path().wstring();
         const std::wstring favorite = g_library.is_favorite(entry.path) ? L"Yes" : L"No";
         ListView_SetItemText(g_list, static_cast<int>(i), 1, const_cast<wchar_t*>(format.c_str()));
         ListView_SetItemText(g_list, static_cast<int>(i), 2, const_cast<wchar_t*>(location.c_str()));
         ListView_SetItemText(g_list, static_cast<int>(i), 3, const_cast<wchar_t*>(favorite.c_str()));
     }
-    SetStatus(std::to_wstring(g_entries.size()) + L" item(s) found. Game loading is not implemented.");
+    SetStatus(std::to_wstring(g_entries.size()) + (g_favorites_only ? L" favorite item(s)." : L" item(s) found."));
 }
 void SaveLibrary() {
     if (!g_config_path.empty() && !g_library.save_config(g_config_path))
@@ -83,8 +76,7 @@ void SaveLibrary() {
 }
 void AddGameFolder(HWND owner) {
     BROWSEINFOW info{};
-    info.hwndOwner = owner;
-    info.lpszTitle = L"Select a folder containing Wii U games";
+    info.hwndOwner = owner; info.lpszTitle = L"Select a folder containing Wii U games";
     info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
     PIDLIST_ABSOLUTE selected = SHBrowseForFolderW(&info);
     if (!selected) return;
@@ -92,29 +84,48 @@ void AddGameFolder(HWND owner) {
     const bool ok = SHGetPathFromIDListW(selected, path) != FALSE;
     CoTaskMemFree(selected);
     if (!ok || path[0] == L'\0') return;
-    g_library.add_directory(path);
-    SaveLibrary();
-    RefreshLibrary();
+    g_library.add_directory(path); SaveLibrary(); RefreshLibrary();
 }
 void ToggleFavorite() {
     const int selected = ListView_GetNextItem(g_list, -1, LVNI_SELECTED);
     if (selected < 0 || static_cast<std::size_t>(selected) >= g_entries.size()) {
-        SetStatus(L"Select a game first.");
-        return;
+        SetStatus(L"Select a title first."); return;
     }
     const auto& path = g_entries[static_cast<std::size_t>(selected)].path;
     g_library.set_favorite(path, !g_library.is_favorite(path));
-    SaveLibrary();
-    RefreshLibrary();
+    SaveLibrary(); RefreshLibrary();
+}
+bool IsWithin(const std::filesystem::path& child, const std::filesystem::path& parent) {
+    auto c = child.begin(), p = parent.begin();
+    for (; p != parent.end(); ++p, ++c) if (c == child.end() || *c != *p) return false;
+    return true;
+}
+void RemoveSelectedSource(HWND owner) {
+    const int selected = ListView_GetNextItem(g_list, -1, LVNI_SELECTED);
+    if (selected < 0 || static_cast<std::size_t>(selected) >= g_entries.size()) {
+        SetStatus(L"Select a title first."); return;
+    }
+    const auto game_path = g_entries[static_cast<std::size_t>(selected)].path.lexically_normal();
+    std::filesystem::path source;
+    std::size_t longest = 0;
+    for (const auto& directory : g_library.directories()) {
+        const auto root = directory.lexically_normal();
+        if (IsWithin(game_path, root) && static_cast<std::size_t>(std::distance(root.begin(), root.end())) > longest) {
+            source = root; longest = static_cast<std::size_t>(std::distance(root.begin(), root.end()));
+        }
+    }
+    if (source.empty()) { SetStatus(L"Could not identify the registered source directory."); return; }
+    const auto message = L"Remove this directory from the BlueEnd library?\n\n" + source.wstring() +
+        L"\n\nFiles on disk will NOT be deleted.";
+    if (MessageBoxW(owner, message.c_str(), L"Remove library directory", MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+    g_library.remove_directory(source); SaveLibrary(); RefreshLibrary();
 }
 HMENU AddMenu(HMENU root, const wchar_t* title) {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(menu), title);
     return menu;
 }
-void AddUnavailable(HMENU menu, const wchar_t* label) {
-    AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, label);
-}
+void AddUnavailable(HMENU menu, const wchar_t* label) { AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, label); }
 HMENU BuildMenus() {
     HMENU root = CreateMenu();
     HMENU file = AddMenu(root, L"File");
@@ -122,22 +133,15 @@ HMENU BuildMenus() {
     AppendMenuW(file, MF_STRING, ID_REFRESH, L"Refresh library");
     AppendMenuW(file, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(file, MF_STRING, ID_EXIT, L"Exit");
-
     HMENU emulation = AddMenu(root, L"Emulation");
-    AddUnavailable(emulation, L"Start");
-    AddUnavailable(emulation, L"Pause");
-    AddUnavailable(emulation, L"Stop");
-    AddUnavailable(emulation, L"Save state");
-    AddUnavailable(emulation, L"Load state");
-
-    const wchar_t* groups[] = {L"Options", L"CPU", L"Graphics", L"Audio",
-        L"Input", L"GamePad", L"System", L"Tools", L"Debug"};
-    for (const auto* name : groups) {
-        HMENU menu = AddMenu(root, name);
-        AddUnavailable(menu, L"Not implemented yet");
-    }
-    HMENU library = AddMenu(root, L"Library");
-    AppendMenuW(library, MF_STRING, ID_TOGGLE_FAVORITE, L"Toggle selected favorite");
+    AddUnavailable(emulation, L"Start"); AddUnavailable(emulation, L"Pause");
+    AddUnavailable(emulation, L"Stop"); AddUnavailable(emulation, L"Save state"); AddUnavailable(emulation, L"Load state");
+    const wchar_t* groups[] = {L"Options", L"CPU", L"Graphics", L"Audio", L"Input", L"GamePad", L"System", L"Tools", L"Debug"};
+    for (const auto* name : groups) { HMENU menu = AddMenu(root, name); AddUnavailable(menu, L"Not implemented yet"); }
+    g_library_menu = AddMenu(root, L"Library");
+    AppendMenuW(g_library_menu, MF_STRING, ID_TOGGLE_FAVORITE, L"Toggle selected favorite");
+    AppendMenuW(g_library_menu, MF_STRING, ID_FAVORITES_ONLY, L"Show favorites only");
+    AppendMenuW(g_library_menu, MF_STRING, ID_REMOVE_SOURCE, L"Remove selected game's source directory...");
     HMENU help = AddMenu(root, L"Help");
     AppendMenuW(help, MF_STRING, ID_ABOUT, L"About BlueEnd");
     return root;
@@ -149,21 +153,16 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         InitCommonControlsEx(&controls);
         g_list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
             WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-            0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(IDC_GAME_LIST),
-            GetModuleHandleW(nullptr), nullptr);
+            0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(IDC_GAME_LIST), GetModuleHandleW(nullptr), nullptr);
         if (!g_list) return -1;
         ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
-        AddColumn(0, L"Game / Title", 250);
-        AddColumn(1, L"Format", 160);
-        AddColumn(2, L"Location", 470);
-        AddColumn(3, L"Favorite", 90);
-        g_status = CreateWindowExW(0, L"STATIC", L"Add a game directory to scan for RPX, WUD and WUX files.",
-            WS_CHILD | WS_VISIBLE | SS_LEFT, 8, 8, 700, 22, hwnd,
-            reinterpret_cast<HMENU>(IDC_STATUS), GetModuleHandleW(nullptr), nullptr);
+        AddColumn(0, L"Game / Title", 260); AddColumn(1, L"Format", 140);
+        AddColumn(2, L"Location", 480); AddColumn(3, L"Favorite", 90);
+        g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT,
+            8, 8, 700, 22, hwnd, reinterpret_cast<HMENU>(IDC_STATUS), GetModuleHandleW(nullptr), nullptr);
         g_config_path = ConfigPath();
         if (!g_config_path.empty()) g_library.load_config(g_config_path);
-        RefreshLibrary();
-        return 0;
+        RefreshLibrary(); return 0;
     }
     case WM_SIZE: {
         const int width = LOWORD(lParam), height = HIWORD(lParam);
@@ -176,18 +175,19 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case ID_ADD_FOLDER: AddGameFolder(hwnd); return 0;
         case ID_REFRESH: RefreshLibrary(); return 0;
         case ID_TOGGLE_FAVORITE: ToggleFavorite(); return 0;
+        case ID_FAVORITES_ONLY:
+            g_favorites_only = !g_favorites_only;
+            CheckMenuItem(g_library_menu, ID_FAVORITES_ONLY, MF_BYCOMMAND | (g_favorites_only ? MF_CHECKED : MF_UNCHECKED));
+            RefreshLibrary(); return 0;
+        case ID_REMOVE_SOURCE: RemoveSelectedSource(hwnd); return 0;
         case ID_EXIT: DestroyWindow(hwnd); return 0;
         case ID_ABOUT:
-            MessageBoxW(hwnd, L"BlueEnd 0.0.6b\nIndependent Nintendo Wii U emulator project.\n"
-                L"Library browsing is available; game execution is not implemented.",
-                L"About BlueEnd", MB_OK | MB_ICONINFORMATION);
-            return 0;
+            MessageBoxW(hwnd, L"BlueEnd 0.0.7b\nIndependent Nintendo Wii U emulator project.\n"
+                L"Library metadata and filtering are available; game execution is not implemented.",
+                L"About BlueEnd", MB_OK | MB_ICONINFORMATION); return 0;
         default: return 0;
         }
-    case WM_DESTROY:
-        SaveLibrary();
-        PostQuitMessage(0);
-        return 0;
+    case WM_DESTROY: SaveLibrary(); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
@@ -195,24 +195,15 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     WNDCLASSEXW wc{sizeof(wc)};
-    wc.lpfnWndProc = WindowProc;
-    wc.hInstance = instance;
-    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
-    wc.lpszClassName = kClassName;
+    wc.lpfnWndProc = WindowProc; wc.hInstance = instance;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW); wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1); wc.lpszClassName = kClassName;
     if (!RegisterClassExW(&wc)) { CoUninitialize(); return 1; }
     HWND hwnd = CreateWindowExW(0, kClassName, L"BlueEnd — Nintendo Wii U Emulator",
-        WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1100, 700,
-        nullptr, BuildMenus(), instance, nullptr);
+        WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1100, 700, nullptr, BuildMenus(), instance, nullptr);
     if (!hwnd) { CoUninitialize(); return 2; }
-    ShowWindow(hwnd, show);
-    UpdateWindow(hwnd);
+    ShowWindow(hwnd, show); UpdateWindow(hwnd);
     MSG msg{};
-    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
-    }
-    CoUninitialize();
-    return static_cast<int>(msg.wParam);
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    CoUninitialize(); return static_cast<int>(msg.wParam);
 }

@@ -7,13 +7,14 @@ int main() {
     namespace fs = std::filesystem;
     using blueend::library::GameFormat;
     using blueend::library::GameLibrary;
-
     const auto root = fs::temp_directory_path() / "blueend_library_test";
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root / "titles" / "ExtractedTitle" / "code");
     fs::create_directories(root / "titles" / "ExtractedTitle" / "content");
     fs::create_directories(root / "titles" / "ExtractedTitle" / "meta");
+    std::ofstream(root / "titles" / "ExtractedTitle" / "meta" / "meta.xml")
+        << "<menu><longname_en>Test &amp; Demo Game</longname_en></menu>";
     std::ofstream(root / "game-one.RPX").put('x');
     std::ofstream(root / "game-two.wud").put('x');
     std::ofstream(root / "game-three.WUX").put('x');
@@ -23,7 +24,6 @@ int main() {
     library.add_directory(root);
     library.add_directory(root / ".");
     assert(library.directories().size() == 1);
-
     const auto entries = library.scan();
     assert(entries.size() == 4);
     bool found_rpx = false, found_wud = false, found_wux = false, found_folder = false;
@@ -31,16 +31,20 @@ int main() {
         found_rpx |= entry.format == GameFormat::Rpx && !entry.is_directory;
         found_wud |= entry.format == GameFormat::Wud;
         found_wux |= entry.format == GameFormat::Wux;
-        found_folder |= entry.format == GameFormat::Rpx && entry.is_directory;
+        if (entry.is_directory) {
+            found_folder = true;
+            assert(entry.display_name == "Test & Demo Game");
+        }
     }
     assert(found_rpx && found_wud && found_wux && found_folder);
-
     const auto favorite = root / "game-one.RPX";
     assert(library.set_favorite(favorite, true));
     assert(library.is_favorite(favorite));
     assert(library.set_favorite(favorite, true));
     assert(library.favorites().size() == 1);
-
+    const auto favorite_entries = library.scan(true);
+    assert(favorite_entries.size() == 1);
+    assert(favorite_entries.front().path == favorite);
     const auto config = root / "library.ini";
     assert(library.save_config(config));
     GameLibrary restored;
@@ -51,7 +55,6 @@ int main() {
     assert(!restored.is_favorite(favorite));
     assert(restored.remove_directory(root));
     assert(restored.directories().empty());
-
     fs::remove_all(root, ec);
     return 0;
 }
