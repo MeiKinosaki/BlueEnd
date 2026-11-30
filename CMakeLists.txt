@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(BlueEnd VERSION 0.0.10 LANGUAGES CXX)
+project(BlueEnd VERSION 0.0.11 LANGUAGES CXX)
 
 include(CTest)
 add_library(blueend_library STATIC src/library/game_library.cpp)

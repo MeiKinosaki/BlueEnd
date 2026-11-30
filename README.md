@@ -3,7 +3,7 @@
 Independent Nintendo Wii U emulator project for Windows 10/11 x64, designed with a lightweight native frontend and no AVX2 requirement.
 
 ## Milestones
-- **v0.0.10b:** Library search by title name or Title ID and sorting by name/ID; Windows CI validation pending.
+- **v0.0.11b:** Search field, sorting and selected-title details panel integrated into Win32 frontend; Windows CI validation pending.
 - **v0.0.3b:** Native Win32 window scaffold and menu groups; Windows CI passed.
 - **v0.0.4b:** RPX/WUD/WUX discovery backend; Windows CI passed.
 - **v0.0.5b:** Favorites, configuration persistence and library tests; Windows CI passed.
