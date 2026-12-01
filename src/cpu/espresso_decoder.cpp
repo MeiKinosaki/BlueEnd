@@ -1,128 +1,61 @@
 #include "espresso_decoder.hpp"
 
-#include <array>
-
 namespace blueend::cpu {
 namespace {
-constexpr std::uint32_t kPrimaryOpcodeMask = 0xFC000000u;
-constexpr unsigned kPrimaryOpcodeShift = 26;
-constexpr unsigned kRegDShift = 21;
-constexpr unsigned kRegAShift = 16;
-constexpr std::uint32_t kXerSummaryOverflow = 0x80000000u;
-constexpr std::uint32_t kCr0Mask = 0xF0000000u;
-
-std::uint32_t sign_extend_16(std::uint16_t value) noexcept {
-    return static_cast<std::uint32_t>(static_cast<std::int32_t>(
-        static_cast<std::int16_t>(value)));
-}
-void update_cr0(EspressoState& state, std::uint32_t value) noexcept {
-    std::uint32_t field = (state.xer & kXerSummaryOverflow) ? 1u : 0u;
-    const auto signed_value = static_cast<std::int32_t>(value);
-    if (signed_value < 0) field |= 8u;
-    else if (signed_value > 0) field |= 4u;
-    else field |= 2u;
-    state.cr = (state.cr & ~kCr0Mask) | (field << 28);
-}
-std::uint32_t effective_address(const EspressoState& state, std::uint8_t ra,
-                                std::uint16_t immediate) noexcept {
-    const auto base = ra == 0 ? 0u : state.gpr[ra];
-    return base + sign_extend_16(immediate);
+std::int32_t sign_extend_branch(std::uint32_t value, unsigned bits) noexcept {
+    const std::uint32_t sign = 1u << (bits - 1u);
+    const std::uint32_t mask = (1u << bits) - 1u;
+    value &= mask;
+    return static_cast<std::int32_t>((value ^ sign) - sign);
 }
 }
 
-std::optional<DecodedImmediate> decode_immediate(std::uint32_t instruction) noexcept {
-    const auto primary = (instruction & kPrimaryOpcodeMask) >> kPrimaryOpcodeShift;
-    const auto rd = static_cast<std::uint8_t>((instruction >> kRegDShift) & 0x1Fu);
-    const auto ra = static_cast<std::uint8_t>((instruction >> kRegAShift) & 0x1Fu);
-    const auto immediate = static_cast<std::uint16_t>(instruction & 0xFFFFu);
-    switch (primary) {
-    case 14: return DecodedImmediate{ImmediateOpcode::AddImmediate, rd, ra, immediate};
-    case 15: return DecodedImmediate{ImmediateOpcode::AddImmediateShifted, rd, ra, immediate};
-    case 24: return DecodedImmediate{ImmediateOpcode::OrImmediate, ra, rd, immediate};
-    case 25: return DecodedImmediate{ImmediateOpcode::OrImmediateShifted, ra, rd, immediate};
-    case 28: return DecodedImmediate{ImmediateOpcode::AndImmediateRecord, ra, rd, immediate};
-    default: return std::nullopt;
-    }
-}
+bool execute_branch(EspressoState& state, std::uint32_t instruction) noexcept {
+    const auto opcode = instruction >> 26;
+    const auto current_pc = state.pc;
+    const auto fallthrough = current_pc + 4u;
+    std::uint32_t target{};
 
-bool execute_immediate(EspressoState& state, std::uint32_t instruction) noexcept {
-    const auto decoded = decode_immediate(instruction);
-    if (!decoded) return false;
-    const auto& d = *decoded;
-    const std::uint32_t source = state.gpr[d.source];
-    std::uint32_t result = 0;
-    switch (d.opcode) {
-    case ImmediateOpcode::AddImmediate:
-        result = (d.source == 0 ? 0u : source) + sign_extend_16(d.immediate);
-        state.gpr[d.destination] = result;
-        break;
-    case ImmediateOpcode::AddImmediateShifted:
-        result = (d.source == 0 ? 0u : source) + (sign_extend_16(d.immediate) << 16);
-        state.gpr[d.destination] = result;
-        break;
-    case ImmediateOpcode::OrImmediate:
-        result = source | d.immediate;
-        state.gpr[d.destination] = result;
-        break;
-    case ImmediateOpcode::OrImmediateShifted:
-        result = source | (static_cast<std::uint32_t>(d.immediate) << 16);
-        state.gpr[d.destination] = result;
-        break;
-    case ImmediateOpcode::AndImmediateRecord:
-        result = source & d.immediate;
-        state.gpr[d.destination] = result;
-        update_cr0(state, result);
-        break;
-    }
-    state.pc += 4u;
-    return true;
-}
-
-bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
-                        std::uint32_t instruction) noexcept {
-    const auto primary = (instruction & kPrimaryOpcodeMask) >> kPrimaryOpcodeShift;
-    const auto reg = static_cast<std::uint8_t>((instruction >> kRegDShift) & 0x1Fu);
-    const auto ra = static_cast<std::uint8_t>((instruction >> kRegAShift) & 0x1Fu);
-    const auto imm = static_cast<std::uint16_t>(instruction & 0xFFFFu);
-    const auto address = effective_address(state, ra, imm);
-
-    enum class Kind { Load, Store };
-    Kind kind{};
-    std::size_t width{};
-    bool sign_extend = false;
-    switch (primary) {
-    case 32: kind = Kind::Load; width = 4; break; // lwz
-    case 34: kind = Kind::Load; width = 1; break; // lbz
-    case 40: kind = Kind::Load; width = 2; break; // lhz
-    case 42: kind = Kind::Load; width = 2; sign_extend = true; break; // lha
-    case 36: kind = Kind::Store; width = 4; break; // stw
-    case 38: kind = Kind::Store; width = 1; break; // stb
-    case 44: kind = Kind::Store; width = 2; break; // sth
-    default: return false;
+    if (opcode == 18u) { // b / bl
+        const auto displacement = sign_extend_branch(instruction & 0x03FFFFFCu, 26);
+        const bool absolute = (instruction & 2u) != 0;
+        if ((instruction & 1u) != 0) state.lr = fallthrough;
+        target = absolute ? static_cast<std::uint32_t>(displacement)
+                          : current_pc + static_cast<std::uint32_t>(displacement);
+        state.pc = target;
+        return true;
     }
 
-    if ((width == 2 && (address & 1u)) || (width == 4 && (address & 3u)))
-        return false;
+    if (opcode == 16u) { // bc / bcl
+        const auto bo = static_cast<std::uint8_t>((instruction >> 21) & 0x1Fu);
+        const auto bi = static_cast<std::uint8_t>((instruction >> 16) & 0x1Fu);
+        const auto displacement = sign_extend_branch(instruction & 0x0000FFFCu, 16);
+        const bool absolute = (instruction & 2u) != 0;
+        const bool link = (instruction & 1u) != 0;
 
-    std::array<std::uint8_t, 4> bytes{};
-    if (kind == Kind::Load) {
-        if (!memory.read(address, std::span<std::uint8_t>(bytes.data(), width)))
-            return false;
-        std::uint32_t value = 0;
-        for (std::size_t i = 0; i < width; ++i)
-            value = (value << 8) | bytes[i];
-        if (sign_extend && (value & 0x8000u))
-            value |= 0xFFFF0000u;
-        state.gpr[reg] = value;
-    } else {
-        const auto value = state.gpr[reg];
-        for (std::size_t i = 0; i < width; ++i)
-            bytes[i] = static_cast<std::uint8_t>(value >> ((width - 1 - i) * 8));
-        if (!memory.write(address, std::span<const std::uint8_t>(bytes.data(), width)))
-            return false;
+        bool ctr_ok = true;
+        if ((bo & 0x04u) == 0) {
+            --state.ctr;
+            ctr_ok = ((state.ctr != 0u) != ((bo & 0x02u) != 0));
+        }
+
+        bool condition_ok = true;
+        if ((bo & 0x10u) == 0) {
+            const bool cr_bit = ((state.cr >> (31u - bi)) & 1u) != 0;
+            condition_ok = cr_bit == ((bo & 0x08u) != 0);
+        }
+
+        if (link) state.lr = fallthrough;
+        if (ctr_ok && condition_ok) {
+            target = absolute ? static_cast<std::uint32_t>(displacement)
+                              : current_pc + static_cast<std::uint32_t>(displacement);
+            state.pc = target;
+        } else {
+            state.pc = fallthrough;
+        }
+        return true;
     }
-    state.pc += 4u;
-    return true;
-}
 
+    return false;
+}
 } // namespace blueend::cpu
