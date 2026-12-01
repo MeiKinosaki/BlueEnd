@@ -3,6 +3,7 @@
 #endif
 #include "library/game_library.hpp"
 #include "loader/rpx_inspector.hpp"
+#include "memory/address_space.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -168,6 +169,31 @@ int main() {
     const auto bad_entry_rpx = root / "bad-entry.rpx";
     write_bytes(bad_entry_rpx, bad_entry);
     assert(!blueend::loader::build_rpx_load_plan(bad_entry_rpx).valid);
+
+    // Map the loaded RPX into a bounded 32-bit guest address space.
+    blueend::memory::AddressSpace guest_memory;
+    std::string map_error;
+    assert(guest_memory.map_image(loaded, &map_error));
+    assert(map_error.empty());
+    assert(guest_memory.region_count() == 2);
+    assert(guest_memory.is_mapped(0x1000, 4));
+    assert(guest_memory.is_executable(0x1000));
+    assert(!guest_memory.is_executable(0x2000));
+    std::vector<std::uint8_t> guest_text(4, 0xFF);
+    assert(guest_memory.read(0x1000, guest_text));
+    assert(std::all_of(guest_text.begin(), guest_text.end(), [](std::uint8_t v) { return v == 0; }));
+    const std::vector<std::uint8_t> patch{0xAA};
+    assert(!guest_memory.write(0x1000, patch)); // .text is not writable
+    assert(guest_memory.write(0x2000, patch));  // .bss is writable
+    std::vector<std::uint8_t> bss_byte(1, 0);
+    assert(guest_memory.read(0x2000, bss_byte) && bss_byte[0] == 0xAA);
+    assert(!guest_memory.read(0x1003, std::span<std::uint8_t>(guest_text.data(), 2)));
+    blueend::memory::AddressSpace duplicate_memory;
+    assert(duplicate_memory.map_image(loaded));
+    assert(!duplicate_memory.map_image(loaded, &map_error));
+    assert(!map_error.empty());
+    guest_memory.clear();
+    assert(guest_memory.region_count() == 0);
 
     // Invalid magic and truncated headers must be rejected.
     const auto invalid_rpx = root / "invalid.rpx";
