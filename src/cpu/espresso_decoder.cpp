@@ -1,5 +1,7 @@
 #include "espresso_decoder.hpp"
 
+#include <array>
+
 namespace blueend::cpu {
 namespace {
 constexpr std::uint32_t kPrimaryOpcodeMask = 0xFC000000u;
@@ -13,7 +15,6 @@ std::uint32_t sign_extend_16(std::uint16_t value) noexcept {
     return static_cast<std::uint32_t>(static_cast<std::int32_t>(
         static_cast<std::int16_t>(value)));
 }
-
 void update_cr0(EspressoState& state, std::uint32_t value) noexcept {
     std::uint32_t field = (state.xer & kXerSummaryOverflow) ? 1u : 0u;
     const auto signed_value = static_cast<std::int32_t>(value);
@@ -22,6 +23,11 @@ void update_cr0(EspressoState& state, std::uint32_t value) noexcept {
     else field |= 2u;
     state.cr = (state.cr & ~kCr0Mask) | (field << 28);
 }
+std::uint32_t effective_address(const EspressoState& state, std::uint8_t ra,
+                                std::uint16_t immediate) noexcept {
+    const auto base = ra == 0 ? 0u : state.gpr[ra];
+    return base + sign_extend_16(immediate);
+}
 }
 
 std::optional<DecodedImmediate> decode_immediate(std::uint32_t instruction) noexcept {
@@ -29,7 +35,6 @@ std::optional<DecodedImmediate> decode_immediate(std::uint32_t instruction) noex
     const auto rd = static_cast<std::uint8_t>((instruction >> kRegDShift) & 0x1Fu);
     const auto ra = static_cast<std::uint8_t>((instruction >> kRegAShift) & 0x1Fu);
     const auto immediate = static_cast<std::uint16_t>(instruction & 0xFFFFu);
-
     switch (primary) {
     case 14: return DecodedImmediate{ImmediateOpcode::AddImmediate, rd, ra, immediate};
     case 15: return DecodedImmediate{ImmediateOpcode::AddImmediateShifted, rd, ra, immediate};
@@ -43,24 +48,18 @@ std::optional<DecodedImmediate> decode_immediate(std::uint32_t instruction) noex
 bool execute_immediate(EspressoState& state, std::uint32_t instruction) noexcept {
     const auto decoded = decode_immediate(instruction);
     if (!decoded) return false;
-
     const auto& d = *decoded;
     const std::uint32_t source = state.gpr[d.source];
     std::uint32_t result = 0;
-
     switch (d.opcode) {
-    case ImmediateOpcode::AddImmediate: {
-        const std::uint32_t base = d.source == 0 ? 0u : source;
-        result = base + sign_extend_16(d.immediate);
+    case ImmediateOpcode::AddImmediate:
+        result = (d.source == 0 ? 0u : source) + sign_extend_16(d.immediate);
         state.gpr[d.destination] = result;
         break;
-    }
-    case ImmediateOpcode::AddImmediateShifted: {
-        const std::uint32_t base = d.source == 0 ? 0u : source;
-        result = base + (sign_extend_16(d.immediate) << 16);
+    case ImmediateOpcode::AddImmediateShifted:
+        result = (d.source == 0 ? 0u : source) + (sign_extend_16(d.immediate) << 16);
         state.gpr[d.destination] = result;
         break;
-    }
     case ImmediateOpcode::OrImmediate:
         result = source | d.immediate;
         state.gpr[d.destination] = result;
@@ -75,7 +74,53 @@ bool execute_immediate(EspressoState& state, std::uint32_t instruction) noexcept
         update_cr0(state, result);
         break;
     }
+    state.pc += 4u;
+    return true;
+}
 
+bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
+                        std::uint32_t instruction) noexcept {
+    const auto primary = (instruction & kPrimaryOpcodeMask) >> kPrimaryOpcodeShift;
+    const auto reg = static_cast<std::uint8_t>((instruction >> kRegDShift) & 0x1Fu);
+    const auto ra = static_cast<std::uint8_t>((instruction >> kRegAShift) & 0x1Fu);
+    const auto imm = static_cast<std::uint16_t>(instruction & 0xFFFFu);
+    const auto address = effective_address(state, ra, imm);
+
+    enum class Kind { Load, Store };
+    Kind kind{};
+    std::size_t width{};
+    bool sign_extend = false;
+    switch (primary) {
+    case 32: kind = Kind::Load; width = 4; break; // lwz
+    case 34: kind = Kind::Load; width = 1; break; // lbz
+    case 40: kind = Kind::Load; width = 2; break; // lhz
+    case 42: kind = Kind::Load; width = 2; sign_extend = true; break; // lha
+    case 36: kind = Kind::Store; width = 4; break; // stw
+    case 38: kind = Kind::Store; width = 1; break; // stb
+    case 44: kind = Kind::Store; width = 2; break; // sth
+    default: return false;
+    }
+
+    if ((width == 2 && (address & 1u)) || (width == 4 && (address & 3u)))
+        return false;
+
+    std::array<std::uint8_t, 4> bytes{};
+    if (kind == Kind::Load) {
+        if (!memory.read(address, std::span<std::uint8_t>(bytes.data(), width)))
+            return false;
+        std::uint32_t value = 0;
+        for (std::size_t i = 0; i < width; ++i)
+            value = (value << 8) | bytes[i];
+        if (sign_extend && (value & 0x8000u))
+            value |= 0xFFFF0000u;
+        state.gpr[reg] = value;
+    } else {
+        const auto value = state.gpr[reg];
+        for (std::size_t i = 0; i < width; ++i)
+            bytes[i] = static_cast<std::uint8_t>(value >> ((width - 1 - i) * 8));
+        if (!memory.write(address, std::span<const std::uint8_t>(bytes.data(), width)))
+            return false;
+    }
     state.pc += 4u;
     return true;
 }
