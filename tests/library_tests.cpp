@@ -127,6 +127,27 @@ int main() {
     assert(!blueend::cpu::execute_load_store(ls_state, data_memory, 0x81030001u));
     assert(ls_state.pc == ls_pc && ls_state.gpr[8] == 0xCAFEBABEu);
     // A store into a non-writable code segment is rejected.
+    // I-form and B-form branch behavior, including link and conditional skip.
+    blueend::cpu::EspressoState branch_state;
+    branch_state.reset(0x1000);
+    // b +8
+    assert(blueend::cpu::execute_branch(branch_state, 0x48000008u));
+    assert(branch_state.pc == 0x1008);
+    // b +4 with link records return address.
+    assert(blueend::cpu::execute_branch(branch_state, 0x48000005u));
+    assert(branch_state.pc == 0x100Cu && branch_state.lr == 0x100Cu);
+    // bc with BO=20 (ignore CR and CTR), BD=+8.
+    branch_state.pc = 0x2000;
+    assert(blueend::cpu::execute_branch(branch_state, 0x42800008u));
+    assert(branch_state.pc == 0x2008);
+    // bc with BO=12 tests CR bit true; CR bit 0 is clear so branch is skipped.
+    branch_state.pc = 0x3000;
+    branch_state.cr = 0;
+    assert(blueend::cpu::execute_branch(branch_state, 0x41800008u));
+    assert(branch_state.pc == 0x3004);
+    const auto branch_pc = branch_state.pc;
+    assert(!blueend::cpu::execute_branch(branch_state, 0x60000000u));
+    assert(branch_state.pc == branch_pc);
     // Espresso architectural state scaffold: reset and register storage.
     blueend::cpu::EspressoState cpu_state;
     cpu_state.gpr[3] = 0x12345678u;
