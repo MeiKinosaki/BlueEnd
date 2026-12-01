@@ -193,7 +193,7 @@ int main() {
     assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(15, 3, 4, 266, true)));
     assert(integer_state.gpr[15] == 0u && (integer_state.cr >> 28) == 2u);
     const auto integer_pc = integer_state.pc;
-    assert(!blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 266) | 0x400u));
+    assert(!blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 266) | 0x800u));
     assert(!blueend::cpu::execute_integer_xform(integer_state, 0x60000000u));
     assert(integer_state.pc == integer_pc);
 \n    // Espresso architectural state scaffold: reset and register storage.

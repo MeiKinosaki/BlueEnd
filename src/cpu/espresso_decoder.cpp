@@ -173,4 +173,48 @@ bool execute_branch(EspressoState& state, std::uint32_t instruction) noexcept {
     }
     return false;
 }
+
+bool execute_integer_xform(EspressoState& state, std::uint32_t instruction) noexcept {
+    if ((instruction >> 26) != 31u) return false;
+    const auto rt = static_cast<std::uint8_t>((instruction >> 21) & 0x1Fu);
+    const auto ra = static_cast<std::uint8_t>((instruction >> 16) & 0x1Fu);
+    const auto rb = static_cast<std::uint8_t>((instruction >> 11) & 0x1Fu);
+    const auto xo = (instruction >> 1) & 0x3FFu;
+    const bool record = (instruction & 1u) != 0;
+    const std::uint32_t a = state.gpr[ra];
+    const std::uint32_t b = state.gpr[rb];
+    std::uint32_t result = 0;
+    switch (xo) {
+    case 266: result = a + b; break; // add (OE=0)
+    case 40:  result = b - a; break; // subf (OE=0)
+    case 235: result = static_cast<std::uint32_t>(static_cast<std::uint64_t>(a) * b); break; // mullw low word
+    case 28:  result = a & b; break; // and
+    case 444: result = a | b; break; // or
+    case 316: result = a ^ b; break; // xor
+    case 124: result = ~(a | b); break; // nor
+    case 26: {
+        std::uint32_t count = 0;
+        for (std::uint32_t mask = 0x80000000u; mask != 0 && (a & mask) == 0; mask >>= 1)
+            ++count;
+        result = count;
+        break;
+    }
+    case 24: {
+        const auto shift = b & 0x3Fu;
+        result = shift >= 32 ? 0u : a << shift;
+        break;
+    }
+    case 536: {
+        const auto shift = b & 0x3Fu;
+        result = shift >= 32 ? 0u : a >> shift;
+        break;
+    }
+    default: return false;
+    }
+    state.gpr[rt] = result;
+    if (record) update_cr0(state, result);
+    state.pc += 4u;
+    return true;
+}
+
 } // namespace blueend::cpu

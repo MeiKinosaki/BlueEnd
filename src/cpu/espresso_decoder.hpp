@@ -19,6 +19,8 @@ std::optional<DecodedImmediate> decode_immediate(std::uint32_t instruction) noex
 bool execute_immediate(EspressoState& state, std::uint32_t instruction) noexcept;
 bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
                         std::uint32_t instruction) noexcept;
+// Initial XO/X-form integer operations; unsupported encodings return false.
+bool execute_integer_xform(EspressoState& state, std::uint32_t instruction) noexcept;
 
 // Initial I-form and B-form branch subset (b and bc), including AA and LK.
 bool execute_branch(EspressoState& state, std::uint32_t instruction) noexcept;
