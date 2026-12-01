@@ -1,5 +1,5 @@
 #pragma once
-#include "rpx_inspector.hpp"
+#include "loader/rpx_inspector.hpp"
 #include <cstdint>
 #include <span>
 #include <string>
