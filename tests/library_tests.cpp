@@ -5,6 +5,7 @@
 #include "loader/rpx_inspector.hpp"
 #include "memory/address_space.hpp"
 #include "cpu/espresso_state.hpp"
+#include "cpu/espresso_decoder.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -65,6 +66,29 @@ void write_bytes(const std::filesystem::path& path, const std::vector<std::uint8
 
 
 int main() {
+    // Initial D-form immediate PowerPC instruction coverage.
+    blueend::cpu::EspressoState exec_state;
+    exec_state.reset(0x1000);
+    exec_state.gpr[3] = 10;
+    // addi r4,r3,-2
+    assert(blueend::cpu::execute_immediate(exec_state, 0x3883FFFEu));
+    assert(exec_state.gpr[4] == 8 && exec_state.pc == 0x1004);
+    // addis r5,r0,1
+    assert(blueend::cpu::execute_immediate(exec_state, 0x3CA00001u));
+    assert(exec_state.gpr[5] == 0x00010000u);
+    // ori r6,r5,0x1234
+    assert(blueend::cpu::execute_immediate(exec_state, 0x60A61234u));
+    assert(exec_state.gpr[6] == 0x00011234u);
+    // oris r7,r6,0x8000
+    assert(blueend::cpu::execute_immediate(exec_state, 0x64C78000u));
+    assert(exec_state.gpr[7] == 0x80011234u);
+    // andi. r8,r7,0x00FF sets CR0 to LT/GT/EQ and SO.
+    assert(blueend::cpu::execute_immediate(exec_state, 0x70E800FFu));
+    assert(exec_state.gpr[8] == 0x34u);
+    assert((exec_state.cr >> 28) == 4u);
+    const auto old_pc = exec_state.pc;
+    assert(!blueend::cpu::execute_immediate(exec_state, 0x00000000u));
+    assert(exec_state.pc == old_pc);
     // Espresso architectural state scaffold: reset and register storage.
     blueend::cpu::EspressoState cpu_state;
     cpu_state.gpr[3] = 0x12345678u;
