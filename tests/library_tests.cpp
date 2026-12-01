@@ -4,6 +4,7 @@
 #include "library/game_library.hpp"
 #include "loader/rpx_inspector.hpp"
 #include "memory/address_space.hpp"
+#include "cpu/espresso_state.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -64,6 +65,20 @@ void write_bytes(const std::filesystem::path& path, const std::vector<std::uint8
 
 
 int main() {
+    // Espresso architectural state scaffold: reset and register storage.
+    blueend::cpu::EspressoState cpu_state;
+    cpu_state.gpr[3] = 0x12345678u;
+    cpu_state.fpr[2] = 0x3FF0000000000000ull;
+    cpu_state.lr = 0x2000;
+    cpu_state.pending_exception = blueend::cpu::Exception::Program;
+    cpu_state.reset(0xFFF00100u);
+    assert(cpu_state.pc == 0xFFF00100u);
+    assert(cpu_state.gpr[3] == 0 && cpu_state.fpr[2] == 0);
+    assert(cpu_state.lr == 0 && cpu_state.pending_exception == blueend::cpu::Exception::None);
+    assert(cpu_state.instruction_address_aligned());
+    cpu_state.pc = 0x1002;
+    assert(!cpu_state.instruction_address_aligned());
+
     namespace fs = std::filesystem;
     using blueend::library::GameFormat;
     using blueend::library::GameLibrary;
