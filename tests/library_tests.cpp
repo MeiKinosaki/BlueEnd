@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iomanip>
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -89,6 +90,43 @@ int main() {
     const auto old_pc = exec_state.pc;
     assert(!blueend::cpu::execute_immediate(exec_state, 0x00000000u));
     assert(exec_state.pc == old_pc);
+    // D-form loads/stores against a writable guest RAM segment.
+    blueend::loader::RpxImage data_image;
+    data_image.valid = true;
+    blueend::loader::RpxLoadedSegment data_segment;
+    data_segment.load_address = 0x3000;
+    data_segment.flags = 0x1; // SHF_WRITE
+    data_segment.bytes = {0x80, 0x01, 0xFF, 0xFE, 0x12, 0x34, 0x56, 0x78,
+                          0, 0, 0, 0, 0, 0, 0, 0};
+    data_image.segments.push_back(data_segment);
+    blueend::memory::AddressSpace data_memory;
+    assert(data_memory.map_image(data_image));
+    blueend::cpu::EspressoState ls_state;
+    ls_state.reset(0x4000);
+    ls_state.gpr[3] = 0x3000;
+    // lwz r4,0(r3)
+    assert(blueend::cpu::execute_load_store(ls_state, data_memory, 0x80830000u));
+    assert(ls_state.gpr[4] == 0x8001FFFEu);
+    // lbz r5,0(r3)
+    assert(blueend::cpu::execute_load_store(ls_state, data_memory, 0x88A30000u));
+    assert(ls_state.gpr[5] == 0x80u);
+    // lhz r6,4(r3)
+    assert(blueend::cpu::execute_load_store(ls_state, data_memory, 0xA0C30004u));
+    assert(ls_state.gpr[6] == 0x1234u);
+    // lha r7,0(r3), sign extending 0x8001
+    assert(blueend::cpu::execute_load_store(ls_state, data_memory, 0xA8E30000u));
+    assert(ls_state.gpr[7] == 0xFFFF8001u);
+    // stw r4,8(r3)
+    assert(blueend::cpu::execute_load_store(ls_state, data_memory, 0x90830008u));
+    std::array<std::uint8_t, 4> stored_word{};
+    assert(data_memory.read(0x3008, stored_word));
+    assert((stored_word == std::array<std::uint8_t, 4>{0x80, 0x01, 0xFF, 0xFE}));
+    // Misaligned lwz must not change PC or destination.
+    const auto ls_pc = ls_state.pc;
+    ls_state.gpr[8] = 0xCAFEBABEu;
+    assert(!blueend::cpu::execute_load_store(ls_state, data_memory, 0x81030001u));
+    assert(ls_state.pc == ls_pc && ls_state.gpr[8] == 0xCAFEBABEu);
+    // A store into a non-writable code segment is rejected.
     // Espresso architectural state scaffold: reset and register storage.
     blueend::cpu::EspressoState cpu_state;
     cpu_state.gpr[3] = 0x12345678u;
