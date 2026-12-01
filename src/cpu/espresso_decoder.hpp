@@ -1,6 +1,7 @@
 #pragma once
 
 #include "espresso_state.hpp"
+#include "memory/address_space.hpp"
 #include <cstdint>
 #include <optional>
 
@@ -21,11 +22,13 @@ struct DecodedImmediate {
     std::uint16_t immediate{};
 };
 
-// Decodes the supported D-form immediate instruction subset.
 std::optional<DecodedImmediate> decode_immediate(std::uint32_t instruction) noexcept;
-
-// Executes one supported immediate instruction. Returns false for unsupported
-// encodings and leaves the architectural state unchanged in that case.
 bool execute_immediate(EspressoState& state, std::uint32_t instruction) noexcept;
+
+// Initial D-form integer load/store subset. Memory accesses are big-endian.
+// Returns false for unsupported instructions, alignment faults, or unmapped/
+// protected memory; on failure the CPU state and guest memory remain unchanged.
+bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
+                        std::uint32_t instruction) noexcept;
 
 } // namespace blueend::cpu
