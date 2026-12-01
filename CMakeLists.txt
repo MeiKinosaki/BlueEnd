@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(BlueEnd VERSION 0.0.13 LANGUAGES CXX)
 
 include(CTest)
-add_library(blueend_library STATIC src/library/game_library.cpp src/loader/rpx_inspector.cpp src/memory/address_space.cpp)
+add_library(blueend_library STATIC src/library/game_library.cpp src/loader/rpx_inspector.cpp src/memory/address_space.cpp src/cpu/espresso_state.cpp)
 target_include_directories(blueend_library PUBLIC src)
 target_compile_features(blueend_library PUBLIC cxx_std_20)
 
