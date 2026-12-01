@@ -177,6 +177,11 @@ int main() {
     assert(map_error.empty());
     assert(guest_memory.region_count() == 2);
     assert(guest_memory.is_mapped(0x1000, 4));
+    assert(guest_memory.is_readable(0x1000, 4));
+    assert(guest_memory.is_writable(0x2000, 16));
+    assert(!guest_memory.is_writable(0x1000, 4));
+    assert(!guest_memory.is_readable(0x3000, 1));
+    assert(!guest_memory.is_mapped(0xFFFFFFF0u, 32));
     assert(guest_memory.is_executable(0x1000));
     assert(!guest_memory.is_executable(0x2000));
     std::vector<std::uint8_t> guest_text(4, 0xFF);
