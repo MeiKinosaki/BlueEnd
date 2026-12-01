@@ -16,6 +16,8 @@ public:
     bool map_image(const loader::RpxImage& image, std::string* error = nullptr);
     bool read(std::uint32_t address, std::span<std::uint8_t> output) const;
     bool write(std::uint32_t address, std::span<const std::uint8_t> input);
+    bool is_readable(std::uint32_t address, std::size_t size = 1) const;
+    bool is_writable(std::uint32_t address, std::size_t size = 1) const;
     bool is_executable(std::uint32_t address) const;
     bool is_mapped(std::uint32_t address, std::size_t size = 1) const;
     void clear();
