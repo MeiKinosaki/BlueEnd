@@ -19,5 +19,6 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
 
 // Save SRR0/SRR1, select the architectural vector and enter the exception handler.
 bool dispatch_pending_exception(EspressoState& state) noexcept;
+bool execute_return_from_interrupt(EspressoState& state, std::uint32_t instruction) noexcept;
 
 } // namespace blueend::cpu

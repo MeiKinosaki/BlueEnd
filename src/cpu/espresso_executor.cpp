@@ -65,6 +65,17 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
 }
 
 
+bool execute_return_from_interrupt(EspressoState& state, std::uint32_t instruction) noexcept {
+    if ((instruction >> 26) != 19u || ((instruction >> 1) & 0x3FFu) != 50u)
+        return false;
+    constexpr std::uint32_t kMsrPrivilege = 1u << 14;
+    if ((state.msr & kMsrPrivilege) != 0u) return false;
+    state.pc = state.srr0;
+    state.msr = state.srr1;
+    state.pending_exception = Exception::None;
+    return true;
+}
+
 bool dispatch_pending_exception(EspressoState& state) noexcept {
     std::uint32_t vector = 0;
     switch (state.pending_exception) {

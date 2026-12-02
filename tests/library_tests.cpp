@@ -265,6 +265,24 @@ int main() {
     assert(exception_cpu.pc == 0xFFF00300u);
     assert(exception_cpu.msr == (1u << 6));
 
+    // RFI restores the saved program counter and machine state register.
+    blueend::cpu::EspressoState rfi_state;
+    rfi_state.reset(0x700u);
+    rfi_state.srr0 = 0x23456000u;
+    rfi_state.srr1 = 0x0000A030u;
+    rfi_state.msr = 0u;
+    rfi_state.pending_exception = blueend::cpu::Exception::Program;
+    assert(blueend::cpu::execute_return_from_interrupt(rfi_state, 0x4C000064u));
+    assert(rfi_state.pc == 0x23456000u);
+    assert(rfi_state.msr == 0x0000A030u);
+    assert(rfi_state.pending_exception == blueend::cpu::Exception::None);
+    const auto rfi_pc = rfi_state.pc;
+    assert(!blueend::cpu::execute_return_from_interrupt(rfi_state, 0x4C000000u));
+    assert(rfi_state.pc == rfi_pc);
+    rfi_state.msr = (1u << 14);
+    assert(!blueend::cpu::execute_return_from_interrupt(rfi_state, 0x4C000064u));
+    assert(rfi_state.pc == rfi_pc);
+
     // Espresso architectural state scaffold: reset and register storage.
     blueend::cpu::EspressoState cpu_state;
     cpu_state.gpr[3] = 0x12345678u;
