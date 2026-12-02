@@ -35,6 +35,9 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
     bool executed = false;
 
     switch (primary) {
+    case 8: case 12: case 13:
+        executed = execute_arithmetic_immediate(state, instruction);
+        break;
     case 10: case 11:
         executed = execute_compare_immediate(state, instruction);
         break;
