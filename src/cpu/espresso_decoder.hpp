@@ -17,6 +17,8 @@ struct DecodedImmediate {
 };
 std::optional<DecodedImmediate> decode_immediate(std::uint32_t instruction) noexcept;
 bool execute_immediate(EspressoState& state, std::uint32_t instruction) noexcept;
+// 32-bit signed/unsigned immediate comparisons (cmpi/cmpli).
+bool execute_compare_immediate(EspressoState& state, std::uint32_t instruction) noexcept;
 bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
                         std::uint32_t instruction) noexcept;
 // Initial XO/X-form integer operations; unsupported encodings return false.
