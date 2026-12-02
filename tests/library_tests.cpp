@@ -6,6 +6,7 @@
 #include "memory/address_space.hpp"
 #include "cpu/espresso_state.hpp"
 #include "cpu/espresso_decoder.hpp"
+#include "cpu/espresso_executor.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -196,6 +197,49 @@ int main() {
     assert(!blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 266) | 0x400u));
     assert(!blueend::cpu::execute_integer_xform(integer_state, 0x60000000u));
     assert(integer_state.pc == integer_pc);
+
+
+    // Single-step CPU execution fetches big-endian instructions from executable guest memory.
+    blueend::loader::RpxImage program_image;
+    program_image.valid = true;
+    blueend::loader::RpxLoadedSegment program_segment;
+    program_segment.load_address = 0x6000;
+    program_segment.flags = 0x6; // SHF_ALLOC | SHF_EXECINSTR
+    const auto append_instruction = [&](std::uint32_t value) {
+        program_segment.bytes.push_back(static_cast<std::uint8_t>(value >> 24));
+        program_segment.bytes.push_back(static_cast<std::uint8_t>(value >> 16));
+        program_segment.bytes.push_back(static_cast<std::uint8_t>(value >> 8));
+        program_segment.bytes.push_back(static_cast<std::uint8_t>(value));
+    };
+    append_instruction(0x38600007u); // addi r3,r0,7
+    append_instruction(0x38830005u); // addi r4,r3,5
+    append_instruction(0x00000000u); // invalid primary opcode -> Program exception
+    program_image.segments.push_back(program_segment);
+    blueend::memory::AddressSpace program_memory;
+    assert(program_memory.map_image(program_image));
+    blueend::cpu::EspressoState stepped_cpu;
+    stepped_cpu.reset(0x6000);
+    assert(blueend::cpu::execute_one(stepped_cpu, program_memory) ==
+           blueend::cpu::StepResult::Executed);
+    assert(stepped_cpu.gpr[3] == 7 && stepped_cpu.pc == 0x6004);
+    assert(blueend::cpu::execute_one(stepped_cpu, program_memory) ==
+           blueend::cpu::StepResult::Executed);
+    assert(stepped_cpu.gpr[4] == 12 && stepped_cpu.pc == 0x6008);
+    assert(blueend::cpu::execute_one(stepped_cpu, program_memory) ==
+           blueend::cpu::StepResult::ExceptionPending);
+    assert(stepped_cpu.pending_exception == blueend::cpu::Exception::Program);
+    assert(stepped_cpu.pc == 0x6008);
+
+    blueend::cpu::EspressoState misaligned_cpu;
+    misaligned_cpu.reset(0x6002);
+    assert(blueend::cpu::execute_one(misaligned_cpu, program_memory) ==
+           blueend::cpu::StepResult::MisalignedInstruction);
+    assert(misaligned_cpu.pending_exception == blueend::cpu::Exception::Alignment);
+    blueend::cpu::EspressoState unmapped_cpu;
+    unmapped_cpu.reset(0x7000);
+    assert(blueend::cpu::execute_one(unmapped_cpu, program_memory) ==
+           blueend::cpu::StepResult::InstructionAccessFault);
+    assert(unmapped_cpu.pending_exception == blueend::cpu::Exception::InstructionStorage);
 
     // Espresso architectural state scaffold: reset and register storage.
     blueend::cpu::EspressoState cpu_state;
