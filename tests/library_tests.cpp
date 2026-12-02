@@ -83,6 +83,39 @@ int main() {
     assert(blueend::cpu::execute_compare_immediate(compare_state, 0x28030007u));
     assert((compare_state.cr >> 28) == 0x2u);
 
+    // X-form signed/unsigned register comparisons update only the selected CR field.
+    blueend::cpu::EspressoState register_compare_state;
+    register_compare_state.reset(0x1F00);
+    register_compare_state.gpr[3] = 0xFFFFFFFFu;
+    register_compare_state.gpr[4] = 1u;
+    const auto encode_compare = [](std::uint8_t bf, std::uint8_t ra,
+                                   std::uint8_t rb, std::uint16_t xo) {
+        return (31u << 26) | (static_cast<std::uint32_t>(bf) << 23) |
+               (static_cast<std::uint32_t>(ra) << 16) |
+               (static_cast<std::uint32_t>(rb) << 11) |
+               (static_cast<std::uint32_t>(xo) << 1);
+    };
+    register_compare_state.cr = 0x00ABCDEFu;
+    assert(blueend::cpu::execute_compare_xform(
+        register_compare_state, encode_compare(0, 3, 4, 0))); // cmp: -1 < 1
+    assert((register_compare_state.cr >> 28) == 8u);
+    assert((register_compare_state.cr & 0x0FFFFFFFu) == 0x00ABCDEFu);
+    assert(blueend::cpu::execute_compare_xform(
+        register_compare_state, encode_compare(2, 3, 4, 32))); // cmpl: UINT_MAX > 1
+    assert(((register_compare_state.cr >> 20) & 0xFu) == 4u);
+    register_compare_state.gpr[3] = 9u;
+    register_compare_state.gpr[4] = 9u;
+    register_compare_state.xer = 0x80000000u; // SO is reflected in the CR field.
+    assert(blueend::cpu::execute_compare_xform(
+        register_compare_state, encode_compare(1, 3, 4, 0)));
+    assert(((register_compare_state.cr >> 24) & 0xFu) == 3u); // EQ | SO
+    const auto compare_pc = register_compare_state.pc;
+    assert(!blueend::cpu::execute_compare_xform(
+        register_compare_state, encode_compare(0, 3, 4, 999)));
+    assert(!blueend::cpu::execute_compare_xform(
+        register_compare_state, encode_compare(0, 3, 4, 0) | (1u << 21)));
+    assert(register_compare_state.pc == compare_pc);
+
     // Initial D-form immediate PowerPC instruction coverage.
     blueend::cpu::EspressoState exec_state;
     exec_state.reset(0x1000);
