@@ -149,10 +149,10 @@ int main() {
     assert(!blueend::cpu::execute_branch(branch_state, 0x60000000u));
     assert(branch_state.pc == branch_pc);
 
-    // XO-form integer execution: arithmetic, logical, shifts and CR0 record.
-    const auto encode_xo = [](std::uint8_t rt, std::uint8_t ra, std::uint8_t rb,
+    // XO/X-form integer operations: destination fields differ by instruction family.
+    const auto encode_xo = [](std::uint8_t rs_rt, std::uint8_t ra, std::uint8_t rb,
                               std::uint16_t xo, bool record = false) {
-        return (31u << 26) | (static_cast<std::uint32_t>(rt) << 21) |
+        return (31u << 26) | (static_cast<std::uint32_t>(rs_rt) << 21) |
                (static_cast<std::uint32_t>(ra) << 16) |
                (static_cast<std::uint32_t>(rb) << 11) |
                (static_cast<std::uint32_t>(xo) << 1) | (record ? 1u : 0u);
@@ -161,42 +161,43 @@ int main() {
     integer_state.reset(0x5000);
     integer_state.gpr[3] = 7;
     integer_state.gpr[4] = 5;
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 266)));
-    assert(integer_state.gpr[5] == 12 && integer_state.pc == 0x5004); // add
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(6, 3, 4, 40)));
-    assert(integer_state.gpr[6] == 0xFFFFFFFEu); // subf: rB-rA
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 5, 4, 266)));
+    assert(integer_state.gpr[5] == 12 && integer_state.pc == 0x5004); // add RT,RA,RB
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 6, 4, 40)));
+    assert(integer_state.gpr[6] == 0xFFFFFFFEu); // subf RT,RA,RB
     integer_state.gpr[3] = 0xFFFFFFFEu;
     integer_state.gpr[4] = 3;
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(7, 3, 4, 235)));
-    assert(integer_state.gpr[7] == 0xFFFFFFFAu); // mullw low 32 bits
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 7, 4, 235)));
+    assert(integer_state.gpr[7] == 0xFFFFFFFAu); // mullw low word
     integer_state.gpr[3] = 0xF0F0u;
     integer_state.gpr[4] = 0x0FF0u;
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(8, 3, 4, 28)));
-    assert(integer_state.gpr[8] == 0x00F0u); // and
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(9, 3, 4, 444)));
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 8, 4, 28)));
+    assert(integer_state.gpr[8] == 0x00F0u); // and RA,RS,RB
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 9, 4, 444)));
     assert(integer_state.gpr[9] == 0xFFF0u); // or
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(10, 3, 4, 316)));
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 10, 4, 316)));
     assert(integer_state.gpr[10] == 0xFF00u); // xor
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(11, 3, 4, 124)));
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 11, 4, 124)));
     assert(integer_state.gpr[11] == 0xFFFF000Fu); // nor
     integer_state.gpr[3] = 0x00010000u;
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(12, 3, 4, 26)));
-    assert(integer_state.gpr[12] == 15u); // cntlzw
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 12, 4, 26)));
+    assert(integer_state.gpr[12] == 15u); // cntlzw RA,RS
     integer_state.gpr[3] = 1u;
     integer_state.gpr[4] = 4u;
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(13, 3, 4, 24)));
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 13, 4, 24)));
     assert(integer_state.gpr[13] == 16u); // slw
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(14, 13, 4, 536)));
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(13, 14, 4, 536)));
     assert(integer_state.gpr[14] == 1u); // srw
     integer_state.gpr[3] = 0u;
     integer_state.gpr[4] = 0u;
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(15, 3, 4, 266, true)));
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 15, 4, 266, true)));
     assert(integer_state.gpr[15] == 0u && (integer_state.cr >> 28) == 2u);
     const auto integer_pc = integer_state.pc;
-    assert(!blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 266) | 0x400u));
+    assert(!blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 5, 4, 266) | 0x400u));
     assert(!blueend::cpu::execute_integer_xform(integer_state, 0x60000000u));
     assert(integer_state.pc == integer_pc);
-\n    // Espresso architectural state scaffold: reset and register storage.
+
+    // Espresso architectural state scaffold: reset and register storage.
     blueend::cpu::EspressoState cpu_state;
     cpu_state.gpr[3] = 0x12345678u;
     cpu_state.fpr[2] = 0x3FF0000000000000ull;

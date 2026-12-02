@@ -176,23 +176,26 @@ bool execute_branch(EspressoState& state, std::uint32_t instruction) noexcept {
 
 bool execute_integer_xform(EspressoState& state, std::uint32_t instruction) noexcept {
     if ((instruction >> 26) != 31u) return false;
-    const auto rt = static_cast<std::uint8_t>((instruction >> 21) & 0x1Fu);
+    const auto rs_rt = static_cast<std::uint8_t>((instruction >> 21) & 0x1Fu);
     const auto ra = static_cast<std::uint8_t>((instruction >> 16) & 0x1Fu);
     const auto rb = static_cast<std::uint8_t>((instruction >> 11) & 0x1Fu);
     const auto xo = (instruction >> 1) & 0x3FFu;
     const bool record = (instruction & 1u) != 0;
-    const std::uint32_t a = state.gpr[ra];
+    const std::uint32_t a = state.gpr[rs_rt];
     const std::uint32_t b = state.gpr[rb];
     std::uint32_t result = 0;
+    std::uint8_t destination = rs_rt;
     switch (xo) {
-    case 266: result = a + b; break; // add (OE=0)
-    case 40:  result = b - a; break; // subf (OE=0)
-    case 235: result = static_cast<std::uint32_t>(static_cast<std::uint64_t>(a) * b); break; // mullw low word
-    case 28:  result = a & b; break; // and
-    case 444: result = a | b; break; // or
-    case 316: result = a ^ b; break; // xor
-    case 124: result = ~(a | b); break; // nor
+    case 266: result = state.gpr[ra] + b; break; // add RT,RA,RB
+    case 40:  result = b - state.gpr[ra]; break; // subf RT,RA,RB
+    case 235: result = static_cast<std::uint32_t>(
+                    static_cast<std::uint64_t>(state.gpr[ra]) * b); break; // mullw RT,RA,RB
+    case 28:  destination = ra; result = a & b; break; // and RA,RS,RB
+    case 444: destination = ra; result = a | b; break; // or RA,RS,RB
+    case 316: destination = ra; result = a ^ b; break; // xor RA,RS,RB
+    case 124: destination = ra; result = ~(a | b); break; // nor RA,RS,RB
     case 26: {
+        destination = ra;
         std::uint32_t count = 0;
         for (std::uint32_t mask = 0x80000000u; mask != 0 && (a & mask) == 0; mask >>= 1)
             ++count;
@@ -200,18 +203,20 @@ bool execute_integer_xform(EspressoState& state, std::uint32_t instruction) noex
         break;
     }
     case 24: {
+        destination = ra;
         const auto shift = b & 0x3Fu;
         result = shift >= 32 ? 0u : a << shift;
         break;
     }
     case 536: {
+        destination = ra;
         const auto shift = b & 0x3Fu;
         result = shift >= 32 ? 0u : a >> shift;
         break;
     }
     default: return false;
     }
-    state.gpr[rt] = result;
+    state.gpr[destination] = result;
     if (record) update_cr0(state, result);
     state.pc += 4u;
     return true;
