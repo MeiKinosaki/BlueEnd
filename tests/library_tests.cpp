@@ -85,6 +85,21 @@ int main() {
     assert(!blueend::cpu::execute_return_from_interrupt(rfi_state, 0x4C000064u));
     assert(rfi_state.pc == 0x3450u);
 
+    // Signed and unsigned immediate comparisons update the selected CR field.
+    blueend::cpu::EspressoState compare_state;
+    compare_state.reset(0x2000);
+    compare_state.gpr[3] = 0xFFFFFFFFu;
+    // cmpi crf0,r3,1: -1 < 1, so CR0[LT] is set.
+    assert(blueend::cpu::execute_compare_immediate(compare_state, 0x2C030001u));
+    assert((compare_state.cr >> 28) == 0x8u);
+    // cmpli crf0,r3,1: 0xFFFFFFFF > 1, so CR0[GT] is set.
+    assert(blueend::cpu::execute_compare_immediate(compare_state, 0x28030001u));
+    assert((compare_state.cr >> 28) == 0x4u);
+    // Equal unsigned operands set CR0[EQ].
+    compare_state.gpr[3] = 7u;
+    assert(blueend::cpu::execute_compare_immediate(compare_state, 0x28030007u));
+    assert((compare_state.cr >> 28) == 0x2u);
+
     // Initial D-form immediate PowerPC instruction coverage.
     blueend::cpu::EspressoState exec_state;
     exec_state.reset(0x1000);
