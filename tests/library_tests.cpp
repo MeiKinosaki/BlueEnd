@@ -161,13 +161,13 @@ int main() {
     integer_state.reset(0x5000);
     integer_state.gpr[3] = 7;
     integer_state.gpr[4] = 5;
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 5, 4, 266)));
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 266)));
     assert(integer_state.gpr[5] == 12 && integer_state.pc == 0x5004); // add RT,RA,RB
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 6, 4, 40)));
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(6, 3, 4, 40)));
     assert(integer_state.gpr[6] == 0xFFFFFFFEu); // subf RT,RA,RB
     integer_state.gpr[3] = 0xFFFFFFFEu;
     integer_state.gpr[4] = 3;
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 7, 4, 235)));
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(7, 3, 4, 235)));
     assert(integer_state.gpr[7] == 0xFFFFFFFAu); // mullw low word
     integer_state.gpr[3] = 0xF0F0u;
     integer_state.gpr[4] = 0x0FF0u;
@@ -190,10 +190,10 @@ int main() {
     assert(integer_state.gpr[14] == 1u); // srw
     integer_state.gpr[3] = 0u;
     integer_state.gpr[4] = 0u;
-    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 15, 4, 266, true)));
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(15, 3, 4, 266, true)));
     assert(integer_state.gpr[15] == 0u && (integer_state.cr >> 28) == 2u);
     const auto integer_pc = integer_state.pc;
-    assert(!blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 5, 4, 266) | 0x400u));
+    assert(!blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 266) | 0x400u));
     assert(!blueend::cpu::execute_integer_xform(integer_state, 0x60000000u));
     assert(integer_state.pc == integer_pc);
 
