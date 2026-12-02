@@ -108,6 +108,35 @@ bool execute_compare_immediate(EspressoState& state, std::uint32_t instruction) 
     return true;
 }
 
+bool execute_compare_xform(EspressoState& state, std::uint32_t instruction) noexcept {
+    if ((instruction >> 26) != 31u) return false;
+    const auto xo = (instruction >> 1) & 0x3FFu;
+    if (xo != 0u && xo != 32u) return false; // cmp / cmpl
+    const auto bf = static_cast<unsigned>((instruction >> 23) & 0x7u);
+    if (((instruction >> 21) & 1u) != 0u) return false; // 64-bit compare is not supported.
+    const auto ra = static_cast<unsigned>((instruction >> 16) & 0x1Fu);
+    const auto rb = static_cast<unsigned>((instruction >> 11) & 0x1Fu);
+    const auto lhs = state.gpr[ra];
+    const auto rhs = state.gpr[rb];
+    std::uint32_t field = (state.xer & kXerSummaryOverflow) ? 1u : 0u;
+    if (xo == 0u) {
+        const auto a = static_cast<std::int32_t>(lhs);
+        const auto b = static_cast<std::int32_t>(rhs);
+        if (a < b) field |= 8u;
+        else if (a > b) field |= 4u;
+        else field |= 2u;
+    } else {
+        if (lhs < rhs) field |= 8u;
+        else if (lhs > rhs) field |= 4u;
+        else field |= 2u;
+    }
+    const auto shift = 28u - (bf * 4u);
+    const auto mask = 0xFu << shift;
+    state.cr = (state.cr & ~mask) | (field << shift);
+    state.pc += 4u;
+    return true;
+}
+
 bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
                         std::uint32_t instruction) noexcept {
     const auto primary = (instruction & kPrimaryOpcodeMask) >> kPrimaryOpcodeShift;
