@@ -41,6 +41,11 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
     case 16: case 18:
         executed = execute_branch(state, instruction);
         break;
+    case 19:
+        // Privileged return-from-interrupt (rfi) is an instruction in the
+        // XL-form group; route it before treating other opcode-19 forms as invalid.
+        executed = execute_return_from_interrupt(state, instruction);
+        break;
     case 31:
         executed = execute_integer_xform(state, instruction);
         break;
