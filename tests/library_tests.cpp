@@ -68,6 +68,23 @@ void write_bytes(const std::filesystem::path& path, const std::vector<std::uint8
 
 
 int main() {
+    // RFI restores the saved instruction address and machine state.
+    blueend::cpu::EspressoState rfi_state;
+    rfi_state.reset(0x1000);
+    rfi_state.srr0 = 0x2340;
+    rfi_state.srr1 = 0x00001234u;
+    rfi_state.msr = 0;
+    assert(blueend::cpu::execute_return_from_interrupt(rfi_state, 0x4C000064u));
+    assert(rfi_state.pc == 0x2340u);
+    assert(rfi_state.msr == 0x00001234u);
+    assert(rfi_state.pending_exception == blueend::cpu::Exception::None);
+    // RFI is privileged: PR=1 must reject execution without changing state.
+    rfi_state.pc = 0x3450u;
+    rfi_state.msr = 1u << 14;
+    rfi_state.srr0 = 0x4560u;
+    assert(!blueend::cpu::execute_return_from_interrupt(rfi_state, 0x4C000064u));
+    assert(rfi_state.pc == 0x3450u);
+
     // Initial D-form immediate PowerPC instruction coverage.
     blueend::cpu::EspressoState exec_state;
     exec_state.reset(0x1000);
