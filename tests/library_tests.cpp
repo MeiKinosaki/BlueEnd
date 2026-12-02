@@ -241,6 +241,30 @@ int main() {
            blueend::cpu::StepResult::InstructionAccessFault);
     assert(unmapped_cpu.pending_exception == blueend::cpu::Exception::InstructionStorage);
 
+
+    // Exception entry saves the interrupted context and selects the vector.
+    blueend::cpu::EspressoState exception_cpu;
+    exception_cpu.reset(0x12345678u);
+    exception_cpu.msr = (1u << 15) | (1u << 14) | (1u << 13) |
+                        (1u << 5) | (1u << 4);
+    exception_cpu.pending_exception = blueend::cpu::Exception::Program;
+    assert(blueend::cpu::dispatch_pending_exception(exception_cpu));
+    assert(exception_cpu.srr0 == 0x12345678u);
+    assert(exception_cpu.srr1 == ((1u << 15) | (1u << 14) | (1u << 13) |
+                                  (1u << 5) | (1u << 4)));
+    assert(exception_cpu.pc == 0x700u);
+    assert(exception_cpu.msr == 0u);
+    assert(exception_cpu.pending_exception == blueend::cpu::Exception::None);
+    assert(!blueend::cpu::dispatch_pending_exception(exception_cpu));
+
+    exception_cpu.reset(0x80001000u);
+    exception_cpu.msr = (1u << 6) | (1u << 15) | (1u << 5) | (1u << 4);
+    exception_cpu.pending_exception = blueend::cpu::Exception::DataStorage;
+    assert(blueend::cpu::dispatch_pending_exception(exception_cpu));
+    assert(exception_cpu.srr0 == 0x80001000u);
+    assert(exception_cpu.pc == 0xFFF00300u);
+    assert(exception_cpu.msr == (1u << 6));
+
     // Espresso architectural state scaffold: reset and register storage.
     blueend::cpu::EspressoState cpu_state;
     cpu_state.gpr[3] = 0x12345678u;

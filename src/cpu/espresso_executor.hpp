@@ -17,4 +17,7 @@ enum class StepResult : std::uint8_t {
 // included yet; faults are recorded in EspressoState::pending_exception.
 StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexcept;
 
+// Save SRR0/SRR1, select the architectural vector and enter the exception handler.
+bool dispatch_pending_exception(EspressoState& state) noexcept;
+
 } // namespace blueend::cpu
