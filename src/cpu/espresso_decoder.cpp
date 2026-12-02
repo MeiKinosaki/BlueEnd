@@ -78,6 +78,36 @@ bool execute_immediate(EspressoState& state, std::uint32_t instruction) noexcept
     return true;
 }
 
+bool execute_arithmetic_immediate(EspressoState& state, std::uint32_t instruction) noexcept {
+    const auto opcode = instruction >> 26;
+    if (opcode != 8u && opcode != 12u && opcode != 13u) return false; // subfic, addic, addic.
+    const auto rt = static_cast<unsigned>((instruction >> 21) & 0x1Fu);
+    const auto ra = static_cast<unsigned>((instruction >> 16) & 0x1Fu);
+    const auto immediate = sign_extend_16(static_cast<std::uint16_t>(instruction));
+    const auto lhs = state.gpr[ra];
+    std::uint32_t result = 0;
+    bool carry = false;
+    if (opcode == 8u) {
+        // subfic: rD = sign-extended immediate - rA; CA means no borrow.
+        const auto minuend = immediate;
+        result = minuend - lhs;
+        carry = minuend >= lhs;
+    } else {
+        // addic/addic.: rD = rA + sign-extended immediate; CA is carry-out.
+        const auto wide = static_cast<std::uint64_t>(lhs) +
+                          static_cast<std::uint64_t>(immediate);
+        result = static_cast<std::uint32_t>(wide);
+        carry = (wide >> 32) != 0;
+    }
+    constexpr std::uint32_t kXerCarry = 1u << 29;
+    if (carry) state.xer |= kXerCarry;
+    else state.xer &= ~kXerCarry;
+    state.gpr[rt] = result;
+    if (opcode == 13u) update_cr0(state, result);
+    state.pc += 4u;
+    return true;
+}
+
 bool execute_compare_immediate(EspressoState& state, std::uint32_t instruction) noexcept {
     const auto opcode = instruction >> 26;
     if (opcode != 10u && opcode != 11u) return false; // cmpli / cmpi
