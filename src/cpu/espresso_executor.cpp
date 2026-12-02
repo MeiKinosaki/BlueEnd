@@ -34,7 +34,10 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
     const std::uint32_t primary = instruction >> 26;
     bool executed = false;
 
-    switch (primary) {\n    case 10: case 11:\n        executed = execute_compare_immediate(state, instruction);\n        break;
+    switch (primary) {
+    case 10: case 11:
+        executed = execute_compare_immediate(state, instruction);
+        break;
     case 14: case 15: case 24: case 25: case 28:
         executed = execute_immediate(state, instruction);
         break;
