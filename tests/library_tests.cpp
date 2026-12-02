@@ -83,6 +83,35 @@ int main() {
     assert(blueend::cpu::execute_compare_immediate(compare_state, 0x28030007u));
     assert((compare_state.cr >> 28) == 0x2u);
 
+    // D-form carry arithmetic: addic, addic. and subfic.
+    blueend::cpu::EspressoState carry_state;
+    carry_state.reset(0x1E00);
+    carry_state.gpr[3] = 0xFFFFFFFFu;
+    // addic r4,r3,1 -> zero with carry set; does not record CR.
+    carry_state.cr = 0x12345678u;
+    assert(blueend::cpu::execute_arithmetic_immediate(carry_state, 0x30830001u));
+    assert(carry_state.gpr[4] == 0u && (carry_state.xer & (1u << 29)) != 0u);
+    assert(carry_state.cr == 0x12345678u && carry_state.pc == 0x1E04u);
+    // addic. r5,r3,1 -> zero, carry set, CR0=EQ.
+    assert(blueend::cpu::execute_arithmetic_immediate(carry_state, 0x30A30001u));
+    assert(carry_state.gpr[5] == 0u && (carry_state.xer & (1u << 29)) != 0u);
+    assert((carry_state.cr >> 28) == 2u);
+    // A non-carrying addic clears a previously set CA bit.
+    carry_state.gpr[3] = 1u;
+    assert(blueend::cpu::execute_arithmetic_immediate(carry_state, 0x3083FFFFu));
+    assert(carry_state.gpr[4] == 0u && (carry_state.xer & (1u << 29)) == 0u);
+    // subfic r6,r3,5 -> 4 and CA=1 (no unsigned borrow).
+    carry_state.gpr[3] = 1u;
+    assert(blueend::cpu::execute_arithmetic_immediate(carry_state, 0x20C30005u));
+    assert(carry_state.gpr[6] == 4u && (carry_state.xer & (1u << 29)) != 0u);
+    // subfic r6,r3,5 -> 0xFFFFFFFC and CA=0 (borrow).
+    carry_state.gpr[3] = 9u;
+    assert(blueend::cpu::execute_arithmetic_immediate(carry_state, 0x20C30005u));
+    assert(carry_state.gpr[6] == 0xFFFFFFFCu && (carry_state.xer & (1u << 29)) == 0u);
+    const auto carry_pc = carry_state.pc;
+    assert(!blueend::cpu::execute_arithmetic_immediate(carry_state, 0x00000000u));
+    assert(carry_state.pc == carry_pc);
+
     // X-form signed/unsigned register comparisons update only the selected CR field.
     blueend::cpu::EspressoState register_compare_state;
     register_compare_state.reset(0x1F00);
