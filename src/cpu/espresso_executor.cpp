@@ -64,4 +64,35 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
     return StepResult::Executed;
 }
 
+
+bool dispatch_pending_exception(EspressoState& state) noexcept {
+    std::uint32_t vector = 0;
+    switch (state.pending_exception) {
+    case Exception::SystemCall: vector = 0xC00u; break;
+    case Exception::DataStorage: vector = 0x300u; break;
+    case Exception::InstructionStorage: vector = 0x400u; break;
+    case Exception::ExternalInterrupt: vector = 0x500u; break;
+    case Exception::Alignment: vector = 0x600u; break;
+    case Exception::Program: vector = 0x700u; break;
+    case Exception::FloatingPointUnavailable: vector = 0x800u; break;
+    case Exception::Decrementer: vector = 0x900u; break;
+    case Exception::FloatingPoint: vector = 0xF00u; break;
+    case Exception::None: return false;
+    }
+    constexpr std::uint32_t kMsrEe = 1u << 15;
+    constexpr std::uint32_t kMsrPr = 1u << 14;
+    constexpr std::uint32_t kMsrFp = 1u << 13;
+    constexpr std::uint32_t kMsrIle = 1u << 16;
+    constexpr std::uint32_t kMsrIr = 1u << 5;
+    constexpr std::uint32_t kMsrDr = 1u << 4;
+    constexpr std::uint32_t kMsrIp = 1u << 6;
+    state.srr0 = state.pc;
+    state.srr1 = state.msr;
+    const std::uint32_t prefix = (state.msr & kMsrIp) ? 0xFFF00000u : 0u;
+    state.msr &= ~(kMsrEe | kMsrPr | kMsrFp | kMsrIle | kMsrIr | kMsrDr);
+    state.pc = prefix + vector;
+    state.pending_exception = Exception::None;
+    return true;
+}
+
 } // namespace blueend::cpu
