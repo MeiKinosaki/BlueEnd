@@ -19,7 +19,7 @@ std::optional<DecodedImmediate> decode_immediate(std::uint32_t instruction) noex
 bool execute_immediate(EspressoState& state, std::uint32_t instruction) noexcept;
 // 32-bit signed/unsigned immediate comparisons (cmpi/cmpli).
 // 32-bit signed/unsigned register comparisons (cmp/cmpl).
-bool execute_compare_immediate(EspressoState& state, std::uint32_t instruction) noexcept;
+// D-form carry arithmetic: subfic, addic and addic.\nbool execute_arithmetic_immediate(EspressoState& state, std::uint32_t instruction) noexcept;\nbool execute_compare_immediate(EspressoState& state, std::uint32_t instruction) noexcept;
 bool execute_compare_xform(EspressoState& state, std::uint32_t instruction) noexcept;
 bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
                         std::uint32_t instruction) noexcept;
