@@ -1,5 +1,8 @@
 # BlueEnd
 
+## Latest validated milestone
+- **v0.0.25b:** Initial Espresso carry arithmetic (`subfic`, `addic`, `addic.`) integrated with the execution core; Windows CI build and tests passed.
+
 Independent Nintendo Wii U emulator project for Windows 10/11 x64, designed with a lightweight native frontend and no AVX2 requirement.
 
 ## Milestones
