@@ -93,7 +93,7 @@ int main() {
     assert(carry_state.gpr[4] == 0u && (carry_state.xer & (1u << 29)) != 0u);
     assert(carry_state.cr == 0x12345678u && carry_state.pc == 0x1E04u);
     // addic. r5,r3,1 -> zero, carry set, CR0=EQ.
-    assert(blueend::cpu::execute_arithmetic_immediate(carry_state, 0x30A30001u));
+    assert(blueend::cpu::execute_arithmetic_immediate(carry_state, 0x34A30001u));
     assert(carry_state.gpr[5] == 0u && (carry_state.xer & (1u << 29)) != 0u);
     assert((carry_state.cr >> 28) == 2u);
     // A non-carrying addic clears a previously set CA bit.
