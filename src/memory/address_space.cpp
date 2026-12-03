@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <iterator>
 #include <limits>
+#include <new>
+#include <stdexcept>
 #include <utility>
 
 namespace blueend::memory {
@@ -37,41 +39,124 @@ bool AddressSpace::map_image(const loader::RpxImage& image, std::string* error) 
     };
     if (!image.valid) return fail("Cannot map an invalid RPX image.");
 
-    std::vector<Region> pending;
-    pending.reserve(image.segments.size());
-    for (const auto& segment : image.segments) {
-        if (segment.bytes.empty()) continue;
-        std::uint64_t end{};
-        if (!range_end(segment.load_address, segment.bytes.size(), end))
-            return fail("Segment exceeds the 32-bit guest address space.");
-        pending.push_back({segment.load_address, segment.flags, segment.bytes});
-    }
-
-    std::sort(pending.begin(), pending.end(),
-              [](const Region& a, const Region& b) { return a.base < b.base; });
-    for (std::size_t i = 1; i < pending.size(); ++i) {
-        const auto previous_end =
-            static_cast<std::uint64_t>(pending[i - 1].base) + pending[i - 1].bytes.size();
-        if (previous_end > pending[i].base) return fail("RPX segments overlap.");
-    }
-
-    for (const auto& candidate : pending) {
-        const auto candidate_end =
-            static_cast<std::uint64_t>(candidate.base) + candidate.bytes.size();
-        for (const auto& existing : regions_) {
-            const auto existing_end =
-                static_cast<std::uint64_t>(existing.base) + existing.bytes.size();
-            if (candidate.base < existing_end && existing.base < candidate_end)
-                return fail("Guest memory mapping conflicts with an existing region.");
+    try {
+        std::uint64_t requested_bytes = 0;
+        for (const auto& segment : image.segments) {
+            if (segment.bytes.empty()) continue;
+            std::uint64_t end{};
+            if (!range_end(segment.load_address, segment.bytes.size(), end))
+                return fail("Segment exceeds the 32-bit guest address space.");
+            if (segment.bytes.size() > max_mapped_bytes_ -
+                    std::min(max_mapped_bytes_, requested_bytes))
+                return fail("Image exceeds the configured guest memory budget.");
+            requested_bytes += segment.bytes.size();
         }
-    }
+        if (mapped_bytes_ > max_mapped_bytes_ ||
+            requested_bytes > max_mapped_bytes_ - mapped_bytes_)
+            return fail("Guest memory mapping exceeds the configured memory budget.");
 
-    regions_.insert(regions_.end(), std::make_move_iterator(pending.begin()),
-                    std::make_move_iterator(pending.end()));
-    std::sort(regions_.begin(), regions_.end(),
-              [](const Region& a, const Region& b) { return a.base < b.base; });
-    if (error) error->clear();
-    return true;
+        std::vector<Region> pending;
+        pending.reserve(image.segments.size());
+        for (const auto& segment : image.segments) {
+            if (!segment.bytes.empty())
+                pending.push_back({segment.load_address, segment.flags, segment.bytes});
+        }
+        std::sort(pending.begin(), pending.end(),
+                  [](const Region& a, const Region& b) { return a.base < b.base; });
+        for (std::size_t i = 1; i < pending.size(); ++i) {
+            const auto previous_end =
+                static_cast<std::uint64_t>(pending[i - 1].base) + pending[i - 1].bytes.size();
+            if (previous_end > pending[i].base) return fail("RPX segments overlap.");
+        }
+        for (const auto& candidate : pending) {
+            const auto candidate_end =
+                static_cast<std::uint64_t>(candidate.base) + candidate.bytes.size();
+            for (const auto& existing : regions_) {
+                const auto existing_end =
+                    static_cast<std::uint64_t>(existing.base) + existing.bytes.size();
+                if (candidate.base < existing_end && existing.base < candidate_end)
+                    return fail("Guest memory mapping conflicts with an existing region.");
+            }
+        }
+
+        // Reserve before changing the live map: allocation failure leaves it intact.
+        regions_.reserve(regions_.size() + pending.size());
+        regions_.insert(regions_.end(), std::make_move_iterator(pending.begin()),
+                        std::make_move_iterator(pending.end()));
+        std::sort(regions_.begin(), regions_.end(),
+                  [](const Region& a, const Region& b) { return a.base < b.base; });
+        mapped_bytes_ += requested_bytes;
+        if (error) error->clear();
+        return true;
+    } catch (const std::bad_alloc&) {
+        return fail("Insufficient host memory while mapping RPX image.");
+    } catch (const std::length_error&) {
+        return fail("RPX mapping exceeds the host container size limit.");
+    }
+}
+
+bool AddressSpace::map_image(loader::RpxImage&& image, std::string* error) {
+    auto fail = [&](const char* message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (!image.valid) return fail("Cannot map an invalid RPX image.");
+
+    try {
+        std::uint64_t requested_bytes = 0;
+        std::vector<Region> pending;
+        pending.reserve(image.segments.size());
+        for (const auto& segment : image.segments) {
+            if (segment.bytes.empty()) continue;
+            std::uint64_t end{};
+            if (!range_end(segment.load_address, segment.bytes.size(), end))
+                return fail("Segment exceeds the 32-bit guest address space.");
+            if (segment.bytes.size() > max_mapped_bytes_ -
+                    std::min(max_mapped_bytes_, requested_bytes))
+                return fail("Image exceeds the configured guest memory budget.");
+            requested_bytes += segment.bytes.size();
+            pending.push_back({segment.load_address, segment.flags, {}});
+        }
+        if (mapped_bytes_ > max_mapped_bytes_ ||
+            requested_bytes > max_mapped_bytes_ - mapped_bytes_)
+            return fail("Guest memory mapping exceeds the configured memory budget.");
+
+        std::sort(pending.begin(), pending.end(),
+                  [](const Region& a, const Region& b) { return a.base < b.base; });
+        for (std::size_t i = 1; i < pending.size(); ++i) {
+            const auto previous_end =
+                static_cast<std::uint64_t>(pending[i - 1].base) +
+                image.segments[i - 1].bytes.size();
+            if (previous_end > pending[i].base) return fail("RPX segments overlap.");
+        }
+        for (const auto& candidate : pending) {
+            const auto candidate_size = image.segments[&candidate - pending.data()].bytes.size();
+            const auto candidate_end =
+                static_cast<std::uint64_t>(candidate.base) + candidate_size;
+            for (const auto& existing : regions_) {
+                const auto existing_end =
+                    static_cast<std::uint64_t>(existing.base) + existing.bytes.size();
+                if (candidate.base < existing_end && existing.base < candidate_end)
+                    return fail("Guest memory mapping conflicts with an existing region.");
+            }
+        }
+
+        // Allocate the destination table before moving any segment payload.
+        regions_.reserve(regions_.size() + pending.size());
+        for (std::size_t i = 0; i < pending.size(); ++i)
+            pending[i].bytes = std::move(image.segments[i].bytes);
+        regions_.insert(regions_.end(), std::make_move_iterator(pending.begin()),
+                        std::make_move_iterator(pending.end()));
+        std::sort(regions_.begin(), regions_.end(),
+                  [](const Region& a, const Region& b) { return a.base < b.base; });
+        mapped_bytes_ += requested_bytes;
+        if (error) error->clear();
+        return true;
+    } catch (const std::bad_alloc&) {
+        return fail("Insufficient host memory while mapping RPX image.");
+    } catch (const std::length_error&) {
+        return fail("RPX mapping exceeds the host container size limit.");
+    }
 }
 
 bool AddressSpace::is_mapped(std::uint32_t address, std::size_t size) const {
@@ -184,5 +269,6 @@ bool AddressSpace::is_executable(std::uint32_t address) const {
 
 void AddressSpace::clear() {
     regions_.clear();
+    mapped_bytes_ = 0;
 }
 }
