@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(BlueEnd VERSION 0.0.25 LANGUAGES CXX)
+project(BlueEnd VERSION 0.0.26 LANGUAGES CXX)
 
 include(CTest)
 add_library(blueend_library STATIC src/library/game_library.cpp src/loader/rpx_inspector.cpp src/memory/address_space.cpp src/cpu/espresso_state.cpp src/cpu/espresso_decoder.cpp src/cpu/espresso_executor.cpp)
