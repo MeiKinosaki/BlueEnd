@@ -503,6 +503,34 @@ int main() {
     std::vector<std::uint8_t> bss_byte(1, 0);
     assert(guest_memory.read(0x2000, bss_byte) && bss_byte[0] == 0xAA);
     assert(!guest_memory.read(0x1003, std::span<std::uint8_t>(guest_text.data(), 2)));
+    // The move overload transfers segment buffers without making a second payload copy.
+    blueend::loader::RpxImage movable_image;
+    movable_image.valid = true;
+    blueend::loader::RpxLoadedSegment movable_segment;
+    movable_segment.load_address = 0x9000;
+    movable_segment.flags = 0x1;
+    movable_segment.bytes.assign(1024, 0x5A);
+    movable_image.segments.push_back(std::move(movable_segment));
+    blueend::memory::AddressSpace move_memory(2048);
+    assert(move_memory.map_image(std::move(movable_image)));
+    assert(move_memory.mapped_bytes() == 1024);
+    assert(movable_image.segments[0].bytes.empty());
+
+    // The guest memory budget rejects a mapping before mutating the address space.
+    blueend::loader::RpxImage oversized_image;
+    oversized_image.valid = true;
+    blueend::loader::RpxLoadedSegment oversized_segment;
+    oversized_segment.load_address = 0xA000;
+    oversized_segment.flags = 0x1;
+    oversized_segment.bytes.assign(1025, 0xCC);
+    oversized_image.segments.push_back(std::move(oversized_segment));
+    std::string budget_error;
+    assert(!move_memory.map_image(std::move(oversized_image), &budget_error));
+    assert(!budget_error.empty());
+    assert(move_memory.region_count() == 1 && move_memory.mapped_bytes() == 1024);
+    move_memory.clear();
+    assert(move_memory.mapped_bytes() == 0);
+
     blueend::memory::AddressSpace duplicate_memory;
     assert(duplicate_memory.map_image(loaded));
     assert(!duplicate_memory.map_image(loaded, &map_error));
