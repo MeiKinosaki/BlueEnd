@@ -97,9 +97,9 @@ int main() {
     assert(carry_state.gpr[5] == 0u && (carry_state.xer & (1u << 29)) != 0u);
     assert((carry_state.cr >> 28) == 2u);
     // A non-carrying addic clears a previously set CA bit.
-    carry_state.gpr[3] = 1u;
+    carry_state.gpr[3] = 0u;
     assert(blueend::cpu::execute_arithmetic_immediate(carry_state, 0x3083FFFFu));
-    assert(carry_state.gpr[4] == 0u && (carry_state.xer & (1u << 29)) == 0u);
+    assert(carry_state.gpr[4] == 0xFFFFFFFFu && (carry_state.xer & (1u << 29)) == 0u);
     // subfic r6,r3,5 -> 4 and CA=1 (no unsigned borrow).
     carry_state.gpr[3] = 1u;
     assert(blueend::cpu::execute_arithmetic_immediate(carry_state, 0x20C30005u));
