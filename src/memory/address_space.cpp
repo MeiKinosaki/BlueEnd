@@ -103,48 +103,55 @@ bool AddressSpace::map_image(loader::RpxImage&& image, std::string* error) {
     if (!image.valid) return fail("Cannot map an invalid RPX image.");
 
     try {
+        std::vector<std::size_t> order;
+        order.reserve(image.segments.size());
         std::uint64_t requested_bytes = 0;
-        std::vector<Region> pending;
-        pending.reserve(image.segments.size());
-        for (const auto& segment : image.segments) {
+        for (std::size_t i = 0; i < image.segments.size(); ++i) {
+            const auto& segment = image.segments[i];
             if (segment.bytes.empty()) continue;
             std::uint64_t end{};
             if (!range_end(segment.load_address, segment.bytes.size(), end))
                 return fail("Segment exceeds the 32-bit guest address space.");
-            if (segment.bytes.size() > max_mapped_bytes_ -
-                    std::min(max_mapped_bytes_, requested_bytes))
+            if (requested_bytes > max_mapped_bytes_ ||
+                segment.bytes.size() > max_mapped_bytes_ - requested_bytes)
                 return fail("Image exceeds the configured guest memory budget.");
             requested_bytes += segment.bytes.size();
-            pending.push_back({segment.load_address, segment.flags, {}});
+            order.push_back(i);
         }
         if (mapped_bytes_ > max_mapped_bytes_ ||
             requested_bytes > max_mapped_bytes_ - mapped_bytes_)
             return fail("Guest memory mapping exceeds the configured memory budget.");
 
-        std::sort(pending.begin(), pending.end(),
-                  [](const Region& a, const Region& b) { return a.base < b.base; });
-        for (std::size_t i = 1; i < pending.size(); ++i) {
-            const auto previous_end =
-                static_cast<std::uint64_t>(pending[i - 1].base) +
-                image.segments[i - 1].bytes.size();
-            if (previous_end > pending[i].base) return fail("RPX segments overlap.");
+        std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+            return image.segments[a].load_address < image.segments[b].load_address;
+        });
+        for (std::size_t i = 1; i < order.size(); ++i) {
+            const auto& previous = image.segments[order[i - 1]];
+            const auto& current = image.segments[order[i]];
+            const auto previous_end = static_cast<std::uint64_t>(previous.load_address) +
+                                      previous.bytes.size();
+            if (previous_end > current.load_address) return fail("RPX segments overlap.");
         }
-        for (const auto& candidate : pending) {
-            const auto candidate_size = image.segments[&candidate - pending.data()].bytes.size();
-            const auto candidate_end =
-                static_cast<std::uint64_t>(candidate.base) + candidate_size;
+        for (const auto index : order) {
+            const auto& segment = image.segments[index];
+            const auto candidate_end = static_cast<std::uint64_t>(segment.load_address) +
+                                       segment.bytes.size();
             for (const auto& existing : regions_) {
                 const auto existing_end =
                     static_cast<std::uint64_t>(existing.base) + existing.bytes.size();
-                if (candidate.base < existing_end && existing.base < candidate_end)
+                if (segment.load_address < existing_end && existing.base < candidate_end)
                     return fail("Guest memory mapping conflicts with an existing region.");
             }
         }
 
-        // Allocate the destination table before moving any segment payload.
-        regions_.reserve(regions_.size() + pending.size());
-        for (std::size_t i = 0; i < pending.size(); ++i)
-            pending[i].bytes = std::move(image.segments[i].bytes);
+        // Reserve all region-table capacity before moving payload ownership.
+        regions_.reserve(regions_.size() + order.size());
+        std::vector<Region> pending;
+        pending.reserve(order.size());
+        for (const auto index : order) {
+            auto& segment = image.segments[index];
+            pending.push_back({segment.load_address, segment.flags, std::move(segment.bytes)});
+        }
         regions_.insert(regions_.end(), std::make_move_iterator(pending.begin()),
                         std::make_move_iterator(pending.end()));
         std::sort(regions_.begin(), regions_.end(),
