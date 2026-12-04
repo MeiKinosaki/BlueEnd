@@ -1,6 +1,7 @@
 # BlueEnd
 
 ## Latest validated milestone
+- **v0.0.26b:** Guest address-space mapping now has a configurable 512 MiB default budget, mapped-byte accounting, move-aware RPX segment ownership, allocation-failure handling and regression tests. Windows CI build and tests passed.
 - **v0.0.25b:** Initial Espresso carry arithmetic (`subfic`, `addic`, `addic.`) integrated with the execution core; Windows CI build and tests passed.
 
 Independent Nintendo Wii U emulator project for Windows 10/11 x64, designed with a lightweight native frontend and no AVX2 requirement.
@@ -42,3 +43,7 @@ The RPX parser now records section type, flags, virtual address, file offset, si
 
 ### RPX segment materialization
 The loader can now materialize the validated allocatable section plan into independent host buffers: file-backed section bytes are read and SHT_NOBITS regions are zero-filled. The operation is bounded by a configurable memory budget (256 MiB default). These buffers are not yet mapped into a Wii U guest address space. RPX compression/decompression, relocations, imports, guest memory protection and CPU execution remain unsupported.
+
+
+## Guest memory mapping (v0.0.26b)
+The guest address space enforces a configurable mapped-memory budget (512 MiB by default), tracks mapped bytes, rejects over-budget mappings before changing the live map, and reports host allocation failures. An rvalue RPX mapping overload transfers loaded segment buffers into guest regions to avoid an additional full payload copy. The const-reference overload remains available and copies segment bytes. Tests cover budget rejection, preservation of existing mappings, move ownership and memory accounting. This budget applies to mapped guest memory only; it is not a cap on total process RAM. It does not yet implement the complete Wii U memory map, MMU, page tables or demand paging.
