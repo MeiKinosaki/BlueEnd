@@ -1,6 +1,7 @@
 # BlueEnd
 
 ## Latest validated milestone
+- **v0.0.29b:** Initial 4 KiB virtual page mappings with virtual-to-physical translation, per-page read/write/execute permissions, unmapping, cross-page reads/writes and regression tests. Windows CI build and tests passed.
 - **v0.0.28b:** All guest memory range traversal (lookup, read, write and permission validation) now uses binary search over sorted regions; adjacent-region access and atomic permission rejection are covered by tests. Windows CI build and tests passed.
 - **v0.0.27b:** Initial binary-search region lookup and adjacent-region access tests.
 - **v0.0.26b:** Guest address-space mapping now has a configurable 512 MiB default budget, mapped-byte accounting, move-aware RPX segment ownership, allocation-failure handling and regression tests. Windows CI build and tests passed.
@@ -57,3 +58,7 @@ Guest memory regions are kept sorted and located with binary search instead of s
 
 ## Complete binary-search memory traversal (v0.0.28b)
 The final linear scans in guest memory read and write-permission validation were replaced with the sorted-region binary-search helper. This makes region discovery logarithmic in the number of mapped regions for these paths too. Sequential access still visits each crossed region, as expected. Windows CI validates compilation and regression tests. No performance benchmark has yet been run, so the expected complexity improvement is not a measured speedup.
+
+
+## Cafe OS virtual-page mapping (v0.0.29b)
+The address-space layer now offers a preliminary 4 KiB virtual page table. Virtual pages map to page-aligned physical backing in the existing guest address space and carry read, write and execute permission flags. The API supports translation, mapping, unmapping, and virtual reads/writes across page boundaries. Cross-page writes validate all pages and backing permissions before modifying memory. This is a software page-map scaffold, not the Wii U Espresso MMU: hardware page tables, TLB, privilege/segment translation, page faults delivered as CPU exceptions, and Cafe OS process isolation are still missing.
