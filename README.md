@@ -1,6 +1,7 @@
 # BlueEnd
 
 ## Latest validated milestone
+- **v0.0.27b:** Address-space region lookup uses binary search over the sorted region table. Reads/writes and permission checks traverse adjacent regions correctly; cross-region writes validate the full range before modifying bytes. Windows CI build and tests passed.
 - **v0.0.26b:** Guest address-space mapping now has a configurable 512 MiB default budget, mapped-byte accounting, move-aware RPX segment ownership, allocation-failure handling and regression tests. Windows CI build and tests passed.
 - **v0.0.25b:** Initial Espresso carry arithmetic (`subfic`, `addic`, `addic.`) integrated with the execution core; Windows CI build and tests passed.
 
@@ -47,3 +48,7 @@ The loader can now materialize the validated allocatable section plan into indep
 
 ## Guest memory mapping (v0.0.26b)
 The guest address space enforces a configurable mapped-memory budget (512 MiB by default), tracks mapped bytes, rejects over-budget mappings before changing the live map, and reports host allocation failures. An rvalue RPX mapping overload transfers loaded segment buffers into guest regions to avoid an additional full payload copy. The const-reference overload remains available and copies segment bytes. Tests cover budget rejection, preservation of existing mappings, move ownership and memory accounting. This budget applies to mapped guest memory only; it is not a cap on total process RAM. It does not yet implement the complete Wii U memory map, MMU, page tables or demand paging.
+
+
+## Address-space access optimization (v0.0.27b)
+Guest memory regions are kept sorted and located with binary search instead of scanning the full region vector for each region lookup. Range reads and writes can cross adjacent mapped regions. A write validates the entire target range and write permissions before changing any byte, so a rejected cross-region write leaves memory unchanged. Regression tests cover adjacent-region reads/writes and rejection when one adjacent region is not writable. This remains a basic segmented address space, not a complete Cafe OS virtual-memory/MMU implementation.
