@@ -1,5 +1,6 @@
 #pragma once
 #include "loader/rpx_inspector.hpp"
+#include <array>
 #include <cstdint>
 #include <cstddef>
 #include <span>
@@ -36,6 +37,8 @@ public:
                           std::uint8_t permissions, std::string* error = nullptr);
     bool unmap_virtual_page(std::uint32_t virtual_base) noexcept;
     std::size_t page_mapping_count() const noexcept { return page_mappings_.size(); }
+    std::uint64_t tlb_hits() const noexcept { return tlb_hits_; }
+    std::uint64_t tlb_misses() const noexcept { return tlb_misses_; }
     bool read_virtual(std::uint32_t address, std::span<std::uint8_t> output) const;
     bool write_virtual(std::uint32_t address, std::span<const std::uint8_t> input);
     bool is_readable(std::uint32_t address, std::size_t size = 1) const;
@@ -49,11 +52,22 @@ public:
 private:
     const Region* find_region(std::uint32_t address, std::size_t size) const;
     Region* find_region(std::uint32_t address, std::size_t size);
+    struct TlbEntry {
+        std::uint32_t virtual_base{};
+        std::uint32_t physical_base{};
+        std::uint8_t permissions{};
+        bool valid{};
+    };
+    static constexpr std::size_t kTlbEntries = 64;
+    void invalidate_tlb() const noexcept;
     const PageMapping* find_page_mapping(std::uint32_t virtual_address) const;
     bool translate(std::uint32_t virtual_address, std::uint32_t& physical_address,
                    std::uint8_t& permissions) const;
     std::vector<Region> regions_;
     std::vector<PageMapping> page_mappings_;
+    mutable std::array<TlbEntry, kTlbEntries> tlb_{};
+    mutable std::uint64_t tlb_hits_{};
+    mutable std::uint64_t tlb_misses_{};
     std::uint64_t max_mapped_bytes_{};
     std::uint64_t mapped_bytes_{};
 };
