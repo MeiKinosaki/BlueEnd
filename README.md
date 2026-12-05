@@ -1,7 +1,8 @@
 # BlueEnd
 
 ## Latest validated milestone
-- **v0.0.27b:** Address-space region lookup uses binary search over the sorted region table. Reads/writes and permission checks traverse adjacent regions correctly; cross-region writes validate the full range before modifying bytes. Windows CI build and tests passed.
+- **v0.0.28b:** All guest memory range traversal (lookup, read, write and permission validation) now uses binary search over sorted regions; adjacent-region access and atomic permission rejection are covered by tests. Windows CI build and tests passed.
+- **v0.0.27b:** Initial binary-search region lookup and adjacent-region access tests.
 - **v0.0.26b:** Guest address-space mapping now has a configurable 512 MiB default budget, mapped-byte accounting, move-aware RPX segment ownership, allocation-failure handling and regression tests. Windows CI build and tests passed.
 - **v0.0.25b:** Initial Espresso carry arithmetic (`subfic`, `addic`, `addic.`) integrated with the execution core; Windows CI build and tests passed.
 
@@ -52,3 +53,7 @@ The guest address space enforces a configurable mapped-memory budget (512 MiB by
 
 ## Address-space access optimization (v0.0.27b)
 Guest memory regions are kept sorted and located with binary search instead of scanning the full region vector for each region lookup. Range reads and writes can cross adjacent mapped regions. A write validates the entire target range and write permissions before changing any byte, so a rejected cross-region write leaves memory unchanged. Regression tests cover adjacent-region reads/writes and rejection when one adjacent region is not writable. This remains a basic segmented address space, not a complete Cafe OS virtual-memory/MMU implementation.
+
+
+## Complete binary-search memory traversal (v0.0.28b)
+The final linear scans in guest memory read and write-permission validation were replaced with the sorted-region binary-search helper. This makes region discovery logarithmic in the number of mapped regions for these paths too. Sequential access still visits each crossed region, as expected. Windows CI validates compilation and regression tests. No performance benchmark has yet been run, so the expected complexity improvement is not a measured speedup.
