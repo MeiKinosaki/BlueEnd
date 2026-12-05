@@ -36,6 +36,8 @@ public:
                           std::uint8_t permissions, std::string* error = nullptr);
     bool unmap_virtual_page(std::uint32_t virtual_base) noexcept;
     std::size_t page_mapping_count() const noexcept { return page_mappings_.size(); }
+    bool read_virtual(std::uint32_t address, std::span<std::uint8_t> output) const;
+    bool write_virtual(std::uint32_t address, std::span<const std::uint8_t> input);
     bool is_readable(std::uint32_t address, std::size_t size = 1) const;
     bool is_writable(std::uint32_t address, std::size_t size = 1) const;
     bool is_executable(std::uint32_t address) const;
