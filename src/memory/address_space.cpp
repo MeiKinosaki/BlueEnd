@@ -21,11 +21,12 @@ bool range_end(std::uint32_t base, std::size_t size, std::uint64_t& end) {
 const Region* AddressSpace::find_region(std::uint32_t address, std::size_t size) const {
     std::uint64_t end{};
     if (!range_end(address, size, end)) return nullptr;
-    for (const auto& region : regions_) {
-        const auto region_end = static_cast<std::uint64_t>(region.base) + region.bytes.size();
-        if (address >= region.base && end <= region_end) return &region;
-    }
-    return nullptr;
+    const auto it = std::upper_bound(regions_.begin(), regions_.end(), address,
+        [](std::uint32_t value, const Region& region) { return value < region.base; });
+    if (it == regions_.begin()) return nullptr;
+    const auto& region = *std::prev(it);
+    const auto region_end = static_cast<std::uint64_t>(region.base) + region.bytes.size();
+    return address >= region.base && end <= region_end ? &region : nullptr;
 }
 
 Region* AddressSpace::find_region(std::uint32_t address, std::size_t size) {
@@ -173,15 +174,7 @@ bool AddressSpace::is_mapped(std::uint32_t address, std::size_t size) const {
 
     std::uint64_t cursor = address;
     while (cursor < end) {
-        const Region* current = nullptr;
-        for (const auto& region : regions_) {
-            const auto region_end =
-                static_cast<std::uint64_t>(region.base) + region.bytes.size();
-            if (cursor >= region.base && cursor < region_end) {
-                current = &region;
-                break;
-            }
-        }
+        const Region* current = find_region(static_cast<std::uint32_t>(cursor), 1);
         if (!current) return false;
         cursor = std::min(end, static_cast<std::uint64_t>(current->base) +
                                   current->bytes.size());
@@ -249,15 +242,7 @@ bool AddressSpace::write(std::uint32_t address, std::span<const std::uint8_t> in
     std::uint64_t cursor = address;
     std::size_t copied = 0;
     while (copied < input.size()) {
-        Region* current = nullptr;
-        for (auto& region : regions_) {
-            const auto region_end =
-                static_cast<std::uint64_t>(region.base) + region.bytes.size();
-            if (cursor >= region.base && cursor < region_end) {
-                current = &region;
-                break;
-            }
-        }
+        Region* current = find_region(static_cast<std::uint32_t>(cursor), 1);
         if (!current) return false;
         const auto offset = static_cast<std::size_t>(cursor - current->base);
         const auto amount = std::min(input.size() - copied, current->bytes.size() - offset);
