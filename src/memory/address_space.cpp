@@ -293,6 +293,54 @@ bool AddressSpace::read_virtual(std::uint32_t address,
     return true;
 }
 
+bool AddressSpace::read_virtual_executable(
+    std::uint32_t address, std::span<std::uint8_t> output,
+    VirtualAccessFault* fault) const {
+    auto fail = [&](VirtualAccessFault reason) {
+        if (fault) *fault = reason;
+        return false;
+    };
+    std::uint64_t end{};
+    if (!range_end(address, output.size(), end))
+        return fail(VirtualAccessFault::UnbackedPhysicalPage);
+
+    std::uint64_t cursor = address;
+    std::size_t copied = 0;
+    while (copied < output.size()) {
+        std::uint32_t physical{};
+        std::uint8_t permissions{};
+        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions))
+            return fail(VirtualAccessFault::UnmappedPage);
+        if ((permissions & PageExecute) == 0)
+            return fail(VirtualAccessFault::PermissionDenied);
+        const auto amount = std::min<std::size_t>(
+            output.size() - copied,
+            kGuestPageSize - (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u)));
+        if (!is_mapped(physical, amount) || !is_executable(physical))
+            return fail(VirtualAccessFault::UnbackedPhysicalPage);
+        copied += amount;
+        cursor += amount;
+    }
+
+    cursor = address;
+    copied = 0;
+    while (copied < output.size()) {
+        std::uint32_t physical{};
+        std::uint8_t permissions{};
+        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions))
+            return fail(VirtualAccessFault::UnmappedPage);
+        const auto amount = std::min<std::size_t>(
+            output.size() - copied,
+            kGuestPageSize - (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u)));
+        if (!read(physical, output.subspan(copied, amount)))
+            return fail(VirtualAccessFault::UnbackedPhysicalPage);
+        copied += amount;
+        cursor += amount;
+    }
+    if (fault) *fault = VirtualAccessFault::None;
+    return true;
+}
+
 bool AddressSpace::write_virtual(std::uint32_t address,
                                  std::span<const std::uint8_t> input) {
     std::uint64_t end{};
