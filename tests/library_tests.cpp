@@ -623,6 +623,20 @@ int main() {
     assert(virtual_memory.page_mapping_count() == 1);
     assert(!virtual_memory.unmap_virtual_page(0x40001000));
     assert(!virtual_memory.read_virtual(0x40000FFE, virtual_readback));
+    // TLB caches repeated translations and invalidates after remapping.
+    assert(virtual_memory.map_virtual_page(0x50000000, 0x10000,
+        PageRead | PageWrite, &page_error));
+    std::array<std::uint8_t, 2> tlb_probe{};
+    assert(virtual_memory.read_virtual(0x50000000, tlb_probe));
+    assert(virtual_memory.read_virtual(0x50000000, tlb_probe));
+    assert(virtual_memory.tlb_misses() > 0);
+    assert(virtual_memory.tlb_hits() > 0);
+    assert(virtual_memory.unmap_virtual_page(0x50000000));
+    assert(virtual_memory.map_virtual_page(0x50000000, 0x11000,
+        PageRead | PageWrite, &page_error));
+    assert(virtual_memory.read_virtual(0x50000000, tlb_probe));
+    assert(tlb_probe[0] == 0x56 && tlb_probe[1] == 0x78);
+
     virtual_memory.clear();
     assert(virtual_memory.page_mapping_count() == 0);
 
