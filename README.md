@@ -1,6 +1,7 @@
 # BlueEnd
 
 ## Latest validated milestone
+- **v0.0.30b:** Added a fixed-size 64-entry translation lookaside buffer (TLB), cached virtual-to-physical translations, hit/miss counters and invalidation on page map/unmap/clear. Tests cover cache hits and stale-entry prevention after remapping. Windows CI build and tests passed.
 - **v0.0.29b:** Initial 4 KiB virtual page mappings with virtual-to-physical translation, per-page read/write/execute permissions, unmapping, cross-page reads/writes and regression tests. Windows CI build and tests passed.
 - **v0.0.28b:** All guest memory range traversal (lookup, read, write and permission validation) now uses binary search over sorted regions; adjacent-region access and atomic permission rejection are covered by tests. Windows CI build and tests passed.
 - **v0.0.27b:** Initial binary-search region lookup and adjacent-region access tests.
@@ -62,3 +63,7 @@ The final linear scans in guest memory read and write-permission validation were
 
 ## Cafe OS virtual-page mapping (v0.0.29b)
 The address-space layer now offers a preliminary 4 KiB virtual page table. Virtual pages map to page-aligned physical backing in the existing guest address space and carry read, write and execute permission flags. The API supports translation, mapping, unmapping, and virtual reads/writes across page boundaries. Cross-page writes validate all pages and backing permissions before modifying memory. This is a software page-map scaffold, not the Wii U Espresso MMU: hardware page tables, TLB, privilege/segment translation, page faults delivered as CPU exceptions, and Cafe OS process isolation are still missing.
+
+
+## Espresso-side translation cache groundwork (v0.0.30b)
+The preliminary guest page table now uses a fixed 64-entry direct-mapped translation lookaside buffer. Repeated virtual page translations can be served from the cache; hit and miss counters are exposed for diagnostics. Mapping, unmapping and clearing the address space invalidate cached entries to prevent stale translations. Tests verify cache hits and that remapping a virtual page returns data from the new physical backing. This is an emulator-side software TLB scaffold only; it is not yet the Espresso hardware MMU or a cycle-accurate implementation.
