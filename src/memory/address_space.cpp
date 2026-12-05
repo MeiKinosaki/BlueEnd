@@ -177,14 +177,36 @@ const AddressSpace::PageMapping* AddressSpace::find_page_mapping(
     return it != page_mappings_.end() && it->virtual_base == page_base ? &*it : nullptr;
 }
 
+void AddressSpace::invalidate_tlb() const noexcept {
+    for (auto& entry : tlb_) entry.valid = false;
+}
+
 bool AddressSpace::translate(std::uint32_t virtual_address,
                              std::uint32_t& physical_address,
                              std::uint8_t& permissions) const {
+    const auto page_base = virtual_address & ~(kGuestPageSize - 1u);
+    const auto offset = virtual_address & (kGuestPageSize - 1u);
+    const auto slot = static_cast<std::size_t>((page_base / kGuestPageSize) % kTlbEntries);
+    auto& cached = tlb_[slot];
+    if (cached.valid && cached.virtual_base == page_base) {
+        ++tlb_hits_;
+        physical_address = cached.physical_base + offset;
+        permissions = cached.permissions;
+        return true;
+    }
+
+    ++tlb_misses_;
     const auto* mapping = find_page_mapping(virtual_address);
     if (!mapping) return false;
-    const auto offset = virtual_address & (kGuestPageSize - 1u);
+    cached.virtual_base = mapping->virtual_base;
+    cached.physical_base = mapping->physical_base;
+    cached.permissions = mapping->permissions;
+    cached.valid = true;
     const auto translated = static_cast<std::uint64_t>(mapping->physical_base) + offset;
-    if (translated > 0xFFFFFFFFull) return false;
+    if (translated > 0xFFFFFFFFull) {
+        cached.valid = false;
+        return false;
+    }
     physical_address = static_cast<std::uint32_t>(translated);
     permissions = mapping->permissions;
     return true;
@@ -219,6 +241,7 @@ bool AddressSpace::map_virtual_page(std::uint32_t virtual_base,
     } catch (const std::length_error&) {
         return fail("Virtual page table exceeds the host container size limit.");
     }
+    invalidate_tlb();
     if (error) error->clear();
     return true;
 }
@@ -231,6 +254,7 @@ bool AddressSpace::unmap_virtual_page(std::uint32_t virtual_base) noexcept {
         });
     if (it == page_mappings_.end() || it->virtual_base != virtual_base) return false;
     page_mappings_.erase(it);
+    invalidate_tlb();
     return true;
 }
 
@@ -381,6 +405,7 @@ bool AddressSpace::is_executable(std::uint32_t address) const {
 }
 
 void AddressSpace::clear() {
+    invalidate_tlb();
     page_mappings_.clear();
     regions_.clear();
     mapped_bytes_ = 0;
