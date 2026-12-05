@@ -38,6 +38,7 @@ struct EspressoState {
     std::uint32_t dar{};
     std::uint32_t dsisr{};
     Exception pending_exception{Exception::None};
+    bool virtual_memory_enabled{};
 
     void reset(std::uint32_t reset_vector = 0xFFF00100u) noexcept;
     bool instruction_address_aligned() const noexcept;
