@@ -574,6 +574,51 @@ int main() {
     assert(protected_memory.read(0xC000, protected_read));
     assert((protected_read == std::array<std::uint8_t, 4>{0x10, 0x20, 0x30, 0x40}));
 
+    // 4 KiB Cafe OS virtual-page table: translation, permissions and unmapping.
+    blueend::loader::RpxImage virtual_backing_image;
+    virtual_backing_image.valid = true;
+    blueend::loader::RpxLoadedSegment virtual_backing;
+    virtual_backing.load_address = 0x10000;
+    virtual_backing.flags = 0x1;
+    virtual_backing.bytes.assign(2 * blueend::memory::kGuestPageSize, 0);
+    virtual_backing_image.segments.push_back(std::move(virtual_backing));
+    blueend::memory::AddressSpace virtual_memory;
+    assert(virtual_memory.map_image(std::move(virtual_backing_image)));
+    std::string page_error;
+    using namespace blueend::memory;
+    assert(!virtual_memory.map_virtual_page(0x40000001, 0x10000,
+        PageRead | PageWrite, &page_error)); // unaligned virtual page
+    assert(!page_error.empty());
+    assert(virtual_memory.map_virtual_page(0x40000000, 0x10000,
+        PageRead | PageWrite, &page_error));
+    assert(virtual_memory.map_virtual_page(0x40001000, 0x11000,
+        PageRead, &page_error));
+    assert(virtual_memory.page_mapping_count() == 2);
+    assert(!virtual_memory.map_virtual_page(0x40000000, 0x10000,
+        PageRead | PageWrite, &page_error)); // duplicate virtual page
+    assert(!virtual_memory.map_virtual_page(0x40002000, 0x12000,
+        PageRead, &page_error)); // physical backing absent
+
+    const std::array<std::uint8_t, 4> virtual_initial{0x12, 0x34, 0x56, 0x78};
+    assert(virtual_memory.write_virtual(0x40000FFE, virtual_initial));
+    std::array<std::uint8_t, 4> virtual_readback{};
+    assert(virtual_memory.read_virtual(0x40000FFE, virtual_readback));
+    assert(virtual_readback == virtual_initial);
+
+    const std::array<std::uint8_t, 4> denied_virtual_write{0xAA, 0xBB, 0xCC, 0xDD};
+    assert(!virtual_memory.write_virtual(0x40000FFE, denied_virtual_write));
+    assert(virtual_memory.read_virtual(0x40000FFE, virtual_readback));
+    assert(virtual_readback == virtual_initial); // failed cross-page write is atomic
+    assert(!virtual_memory.read_virtual(0x40002000,
+        std::span<std::uint8_t>(virtual_readback.data(), 1))); // unmapped page
+
+    assert(virtual_memory.unmap_virtual_page(0x40001000));
+    assert(virtual_memory.page_mapping_count() == 1);
+    assert(!virtual_memory.unmap_virtual_page(0x40001000));
+    assert(!virtual_memory.read_virtual(0x40000FFE, virtual_readback));
+    virtual_memory.clear();
+    assert(virtual_memory.page_mapping_count() == 0);
+
     blueend::memory::AddressSpace duplicate_memory;
     assert(duplicate_memory.map_image(loaded));
     assert(!duplicate_memory.map_image(loaded, &map_error));
