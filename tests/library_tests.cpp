@@ -592,7 +592,7 @@ int main() {
     assert(virtual_memory.map_virtual_page(0x40000000, 0x10000,
         PageRead | PageWrite, &page_error));
     assert(virtual_memory.map_virtual_page(0x40001000, 0x11000,
-        PageRead, &page_error));
+        PageRead | PageWrite, &page_error));
     assert(virtual_memory.page_mapping_count() == 2);
     assert(!virtual_memory.map_virtual_page(0x40000000, 0x10000,
         PageRead | PageWrite, &page_error)); // duplicate virtual page
@@ -606,12 +606,19 @@ int main() {
     assert(virtual_readback == virtual_initial);
 
     const std::array<std::uint8_t, 4> denied_virtual_write{0xAA, 0xBB, 0xCC, 0xDD};
-    assert(!virtual_memory.write_virtual(0x40000FFE, denied_virtual_write));
-    assert(virtual_memory.read_virtual(0x40000FFE, virtual_readback));
+    // Create a second virtual alias where the second page is read-only.
+    assert(virtual_memory.map_virtual_page(0x40002000, 0x10000,
+        PageRead | PageWrite, &page_error));
+    assert(virtual_memory.map_virtual_page(0x40003000, 0x11000,
+        PageRead, &page_error));
+    assert(!virtual_memory.write_virtual(0x40002FFE, denied_virtual_write));
+    assert(virtual_memory.read_virtual(0x40002FFE, virtual_readback));
     assert(virtual_readback == virtual_initial); // failed cross-page write is atomic
-    assert(!virtual_memory.read_virtual(0x40002000,
+    assert(!virtual_memory.read_virtual(0x40004000,
         std::span<std::uint8_t>(virtual_readback.data(), 1))); // unmapped page
 
+    assert(virtual_memory.unmap_virtual_page(0x40003000));
+    assert(virtual_memory.unmap_virtual_page(0x40002000));
     assert(virtual_memory.unmap_virtual_page(0x40001000));
     assert(virtual_memory.page_mapping_count() == 1);
     assert(!virtual_memory.unmap_virtual_page(0x40001000));
