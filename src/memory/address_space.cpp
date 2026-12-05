@@ -167,6 +167,143 @@ bool AddressSpace::map_image(loader::RpxImage&& image, std::string* error) {
     }
 }
 
+const AddressSpace::PageMapping* AddressSpace::find_page_mapping(
+    std::uint32_t virtual_address) const {
+    const auto page_base = virtual_address & ~(kGuestPageSize - 1u);
+    const auto it = std::lower_bound(page_mappings_.begin(), page_mappings_.end(), page_base,
+        [](const PageMapping& mapping, std::uint32_t value) {
+            return mapping.virtual_base < value;
+        });
+    return it != page_mappings_.end() && it->virtual_base == page_base ? &*it : nullptr;
+}
+
+bool AddressSpace::translate(std::uint32_t virtual_address,
+                             std::uint32_t& physical_address,
+                             std::uint8_t& permissions) const {
+    const auto* mapping = find_page_mapping(virtual_address);
+    if (!mapping) return false;
+    const auto offset = virtual_address & (kGuestPageSize - 1u);
+    const auto translated = static_cast<std::uint64_t>(mapping->physical_base) + offset;
+    if (translated > 0xFFFFFFFFull) return false;
+    physical_address = static_cast<std::uint32_t>(translated);
+    permissions = mapping->permissions;
+    return true;
+}
+
+bool AddressSpace::map_virtual_page(std::uint32_t virtual_base,
+                                    std::uint32_t physical_base,
+                                    std::uint8_t permissions,
+                                    std::string* error) {
+    auto fail = [&](const char* message) {
+        if (error) *error = message;
+        return false;
+    };
+    constexpr std::uint8_t allowed = PageRead | PageWrite | PageExecute;
+    if ((virtual_base & (kGuestPageSize - 1u)) != 0 ||
+        (physical_base & (kGuestPageSize - 1u)) != 0)
+        return fail("Virtual and physical page addresses must be 4 KiB aligned.");
+    if (permissions == 0 || (permissions & ~allowed) != 0)
+        return fail("Invalid virtual page permissions.");
+    if (!is_mapped(physical_base, kGuestPageSize))
+        return fail("Physical page is not fully backed by guest memory.");
+    const auto it = std::lower_bound(page_mappings_.begin(), page_mappings_.end(), virtual_base,
+        [](const PageMapping& mapping, std::uint32_t value) {
+            return mapping.virtual_base < value;
+        });
+    if (it != page_mappings_.end() && it->virtual_base == virtual_base)
+        return fail("Virtual page is already mapped.");
+    try {
+        page_mappings_.insert(it, PageMapping{virtual_base, physical_base, permissions});
+    } catch (const std::bad_alloc&) {
+        return fail("Insufficient host memory while creating virtual page mapping.");
+    } catch (const std::length_error&) {
+        return fail("Virtual page table exceeds the host container size limit.");
+    }
+    if (error) error->clear();
+    return true;
+}
+
+bool AddressSpace::unmap_virtual_page(std::uint32_t virtual_base) noexcept {
+    if ((virtual_base & (kGuestPageSize - 1u)) != 0) return false;
+    const auto it = std::lower_bound(page_mappings_.begin(), page_mappings_.end(), virtual_base,
+        [](const PageMapping& mapping, std::uint32_t value) {
+            return mapping.virtual_base < value;
+        });
+    if (it == page_mappings_.end() || it->virtual_base != virtual_base) return false;
+    page_mappings_.erase(it);
+    return true;
+}
+
+bool AddressSpace::read_virtual(std::uint32_t address,
+                                std::span<std::uint8_t> output) const {
+    std::uint64_t end{};
+    if (!range_end(address, output.size(), end)) return false;
+    std::uint64_t cursor = address;
+    std::size_t copied = 0;
+    while (copied < output.size()) {
+        std::uint32_t physical{};
+        std::uint8_t permissions{};
+        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions) ||
+            (permissions & PageRead) == 0)
+            return false;
+        const auto page_remaining = kGuestPageSize -
+            (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u));
+        const auto amount = std::min<std::size_t>(output.size() - copied, page_remaining);
+        if (!is_mapped(physical, amount)) return false;
+        copied += amount;
+        cursor += amount;
+    }
+    cursor = address;
+    copied = 0;
+    while (copied < output.size()) {
+        std::uint32_t physical{};
+        std::uint8_t permissions{};
+        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions)) return false;
+        const auto amount = std::min<std::size_t>(
+            output.size() - copied,
+            kGuestPageSize - (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u)));
+        if (!read(physical, output.subspan(copied, amount))) return false;
+        copied += amount;
+        cursor += amount;
+    }
+    return true;
+}
+
+bool AddressSpace::write_virtual(std::uint32_t address,
+                                 std::span<const std::uint8_t> input) {
+    std::uint64_t end{};
+    if (!range_end(address, input.size(), end)) return false;
+    std::uint64_t cursor = address;
+    std::size_t copied = 0;
+    while (copied < input.size()) {
+        std::uint32_t physical{};
+        std::uint8_t permissions{};
+        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions) ||
+            (permissions & PageWrite) == 0)
+            return false;
+        const auto amount = std::min<std::size_t>(
+            input.size() - copied,
+            kGuestPageSize - (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u)));
+        if (!is_mapped(physical, amount) || !is_writable(physical, amount)) return false;
+        copied += amount;
+        cursor += amount;
+    }
+    cursor = address;
+    copied = 0;
+    while (copied < input.size()) {
+        std::uint32_t physical{};
+        std::uint8_t permissions{};
+        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions)) return false;
+        const auto amount = std::min<std::size_t>(
+            input.size() - copied,
+            kGuestPageSize - (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u)));
+        if (!write(physical, input.subspan(copied, amount))) return false;
+        copied += amount;
+        cursor += amount;
+    }
+    return true;
+}
+
 bool AddressSpace::is_mapped(std::uint32_t address, std::size_t size) const {
     std::uint64_t end{};
     if (!range_end(address, size, end)) return false;
@@ -244,6 +381,7 @@ bool AddressSpace::is_executable(std::uint32_t address) const {
 }
 
 void AddressSpace::clear() {
+    page_mappings_.clear();
     regions_.clear();
     mapped_bytes_ = 0;
 }
