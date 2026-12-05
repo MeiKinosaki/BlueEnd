@@ -195,15 +195,7 @@ bool AddressSpace::is_writable(std::uint32_t address, std::size_t size) const {
 
     std::uint64_t cursor = address;
     while (cursor < end) {
-        const Region* current = nullptr;
-        for (const auto& region : regions_) {
-            const auto region_end =
-                static_cast<std::uint64_t>(region.base) + region.bytes.size();
-            if (cursor >= region.base && cursor < region_end) {
-                current = &region;
-                break;
-            }
-        }
+        const Region* current = find_region(static_cast<std::uint32_t>(cursor), 1);
         if (!current || (current->flags & kShfWrite) == 0) return false;
         cursor = std::min(end, static_cast<std::uint64_t>(current->base) +
                                   current->bytes.size());
@@ -216,15 +208,7 @@ bool AddressSpace::read(std::uint32_t address, std::span<std::uint8_t> output) c
     std::uint64_t cursor = address;
     std::size_t copied = 0;
     while (copied < output.size()) {
-        const Region* current = nullptr;
-        for (const auto& region : regions_) {
-            const auto region_end =
-                static_cast<std::uint64_t>(region.base) + region.bytes.size();
-            if (cursor >= region.base && cursor < region_end) {
-                current = &region;
-                break;
-            }
-        }
+        const Region* current = find_region(static_cast<std::uint32_t>(cursor), 1);
         if (!current) return false;
         const auto offset = static_cast<std::size_t>(cursor - current->base);
         const auto amount = std::min(output.size() - copied, current->bytes.size() - offset);
