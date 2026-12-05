@@ -19,15 +19,22 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
         state.pending_exception = Exception::Alignment;
         return StepResult::MisalignedInstruction;
     }
-    if (!memory.is_executable(state.pc)) {
-        state.pending_exception = Exception::InstructionStorage;
-        return StepResult::InstructionAccessFault;
-    }
-
     std::array<std::uint8_t, 4> bytes{};
-    if (!memory.read(state.pc, bytes)) {
-        state.pending_exception = Exception::InstructionStorage;
-        return StepResult::InstructionAccessFault;
+    if (state.virtual_memory_enabled) {
+        memory::VirtualAccessFault fault{};
+        if (!memory.read_virtual_executable(state.pc, bytes, &fault)) {
+            state.dar = state.pc;
+            state.dsisr = static_cast<std::uint32_t>(fault);
+            state.pending_exception = Exception::InstructionStorage;
+            return StepResult::InstructionAccessFault;
+        }
+    } else {
+        if (!memory.is_executable(state.pc) || !memory.read(state.pc, bytes)) {
+            state.dar = state.pc;
+            state.dsisr = 0;
+            state.pending_exception = Exception::InstructionStorage;
+            return StepResult::InstructionAccessFault;
+        }
     }
 
     const std::uint32_t instruction = read_be32(bytes);
