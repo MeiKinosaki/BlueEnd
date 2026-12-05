@@ -8,6 +8,13 @@
 #include <vector>
 
 namespace blueend::memory {
+enum class VirtualAccessFault : std::uint8_t {
+    None,
+    UnmappedPage,
+    PermissionDenied,
+    UnbackedPhysicalPage
+};
+
 enum PagePermission : std::uint8_t {
     PageRead = 1u << 0,
     PageWrite = 1u << 1,
@@ -40,6 +47,8 @@ public:
     std::uint64_t tlb_hits() const noexcept { return tlb_hits_; }
     std::uint64_t tlb_misses() const noexcept { return tlb_misses_; }
     bool read_virtual(std::uint32_t address, std::span<std::uint8_t> output) const;
+    bool read_virtual_executable(std::uint32_t address, std::span<std::uint8_t> output,
+                                 VirtualAccessFault* fault = nullptr) const;
     bool write_virtual(std::uint32_t address, std::span<const std::uint8_t> input);
     bool is_readable(std::uint32_t address, std::size_t size = 1) const;
     bool is_writable(std::uint32_t address, std::size_t size = 1) const;
