@@ -531,6 +531,49 @@ int main() {
     move_memory.clear();
     assert(move_memory.mapped_bytes() == 0);
 
+    // Cross-region access over adjacent mappings and atomic permission rejection.
+    blueend::loader::RpxImage adjacent_image;
+    adjacent_image.valid = true;
+    blueend::loader::RpxLoadedSegment adjacent_a;
+    adjacent_a.load_address = 0xB000;
+    adjacent_a.flags = 0x1;
+    adjacent_a.bytes = {0x11, 0x22};
+    blueend::loader::RpxLoadedSegment adjacent_b;
+    adjacent_b.load_address = 0xB002;
+    adjacent_b.flags = 0x1;
+    adjacent_b.bytes = {0x33, 0x44};
+    adjacent_image.segments.push_back(std::move(adjacent_a));
+    adjacent_image.segments.push_back(std::move(adjacent_b));
+    blueend::memory::AddressSpace adjacent_memory;
+    assert(adjacent_memory.map_image(std::move(adjacent_image)));
+    std::array<std::uint8_t, 4> adjacent_read{};
+    assert(adjacent_memory.read(0xB000, adjacent_read));
+    assert((adjacent_read == std::array<std::uint8_t, 4>{0x11, 0x22, 0x33, 0x44}));
+    const std::array<std::uint8_t, 4> adjacent_write{0xAA, 0xBB, 0xCC, 0xDD};
+    assert(adjacent_memory.write(0xB000, adjacent_write));
+    assert(adjacent_memory.read(0xB000, adjacent_read));
+    assert(adjacent_read == adjacent_write);
+
+    blueend::loader::RpxImage protected_image;
+    protected_image.valid = true;
+    blueend::loader::RpxLoadedSegment protected_a;
+    protected_a.load_address = 0xC000;
+    protected_a.flags = 0x1;
+    protected_a.bytes = {0x10, 0x20};
+    blueend::loader::RpxLoadedSegment protected_b;
+    protected_b.load_address = 0xC002;
+    protected_b.flags = 0x4;
+    protected_b.bytes = {0x30, 0x40};
+    protected_image.segments.push_back(std::move(protected_a));
+    protected_image.segments.push_back(std::move(protected_b));
+    blueend::memory::AddressSpace protected_memory;
+    assert(protected_memory.map_image(std::move(protected_image)));
+    const std::array<std::uint8_t, 4> rejected_write{1, 2, 3, 4};
+    assert(!protected_memory.write(0xC000, rejected_write));
+    std::array<std::uint8_t, 4> protected_read{};
+    assert(protected_memory.read(0xC000, protected_read));
+    assert((protected_read == std::array<std::uint8_t, 4>{0x10, 0x20, 0x30, 0x40}));
+
     blueend::memory::AddressSpace duplicate_memory;
     assert(duplicate_memory.map_image(loaded));
     assert(!duplicate_memory.map_image(loaded, &map_error));
