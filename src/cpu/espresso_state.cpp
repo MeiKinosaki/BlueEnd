@@ -18,6 +18,7 @@ void EspressoState::reset(std::uint32_t reset_vector) noexcept {
     dsisr = 0;
     pending_exception = Exception::None;
     virtual_memory_enabled = false;
+    memory_fault = MemoryFault::None;
 }
 
 bool EspressoState::instruction_address_aligned() const noexcept {
