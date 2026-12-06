@@ -12,7 +12,8 @@ enum class VirtualAccessFault : std::uint8_t {
     None,
     UnmappedPage,
     PermissionDenied,
-    UnbackedPhysicalPage
+    UnbackedPhysicalPage,
+    AddressOverflow
 };
 
 enum PagePermission : std::uint8_t {
@@ -47,9 +48,13 @@ public:
     std::uint64_t tlb_hits() const noexcept { return tlb_hits_; }
     std::uint64_t tlb_misses() const noexcept { return tlb_misses_; }
     bool read_virtual(std::uint32_t address, std::span<std::uint8_t> output) const;
+    bool read_virtual_checked(std::uint32_t address, std::span<std::uint8_t> output,
+                              VirtualAccessFault* fault) const;
     bool read_virtual_executable(std::uint32_t address, std::span<std::uint8_t> output,
                                  VirtualAccessFault* fault = nullptr) const;
     bool write_virtual(std::uint32_t address, std::span<const std::uint8_t> input);
+    bool write_virtual_checked(std::uint32_t address, std::span<const std::uint8_t> input,
+                               VirtualAccessFault* fault);
     bool is_readable(std::uint32_t address, std::size_t size = 1) const;
     bool is_writable(std::uint32_t address, std::size_t size = 1) const;
     bool is_executable(std::uint32_t address) const;
