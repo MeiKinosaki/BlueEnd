@@ -679,6 +679,57 @@ int main() {
     assert(virtual_cpu.dsisr == static_cast<std::uint32_t>(
         blueend::memory::VirtualAccessFault::PermissionDenied));
 
+    // Espresso lwz/stw data accesses route through the virtual page table.
+    blueend::loader::RpxImage data_access_image;
+    data_access_image.valid = true;
+    blueend::loader::RpxLoadedSegment code_page;
+    code_page.load_address = 0x30000;
+    code_page.flags = 0x4;
+    code_page.bytes.assign(blueend::memory::kGuestPageSize, 0);
+    // lwz r4,0(r3); stw r4,4(r3), PowerPC big-endian encodings.
+    const std::array<std::uint8_t, 8> load_store_code{
+        0x80, 0x83, 0x00, 0x00, 0x90, 0x83, 0x00, 0x04};
+    std::copy(load_store_code.begin(), load_store_code.end(), code_page.bytes.begin());
+    blueend::loader::RpxLoadedSegment data_page;
+    data_page.load_address = 0x31000;
+    data_page.flags = 0x1;
+    data_page.bytes.assign(blueend::memory::kGuestPageSize, 0);
+    data_page.bytes[0] = 0x12;
+    data_page.bytes[1] = 0x34;
+    data_page.bytes[2] = 0x56;
+    data_page.bytes[3] = 0x78;
+    data_access_image.segments.push_back(std::move(code_page));
+    data_access_image.segments.push_back(std::move(data_page));
+    blueend::memory::AddressSpace data_access_memory;
+    assert(data_access_memory.map_image(std::move(data_access_image)));
+    assert(data_access_memory.map_virtual_page(0x61000000, 0x30000,
+        PageRead | PageExecute, &page_error));
+    assert(data_access_memory.map_virtual_page(0x71000000, 0x31000,
+        PageRead | PageWrite, &page_error));
+    blueend::cpu::EspressoState data_cpu;
+    data_cpu.reset(0x61000000);
+    data_cpu.virtual_memory_enabled = true;
+    data_cpu.gpr[3] = 0x71000000;
+    assert(blueend::cpu::execute_one(data_cpu, data_access_memory) ==
+        blueend::cpu::StepResult::Executed);
+    assert(data_cpu.gpr[4] == 0x12345678u);
+    assert(data_cpu.pc == 0x61000004u);
+    assert(blueend::cpu::execute_one(data_cpu, data_access_memory) ==
+        blueend::cpu::StepResult::Executed);
+    std::array<std::uint8_t, 4> stored_data{};
+    assert(data_access_memory.read_virtual(0x71000004, stored_data));
+    assert((stored_data == std::array<std::uint8_t, 4>{0x12, 0x34, 0x56, 0x78}));
+
+    // An unmapped virtual data address records DAR/DSISR and raises Data Storage.
+    data_cpu.pc = 0x61000000;
+    data_cpu.gpr[3] = 0x72000000;
+    assert(blueend::cpu::execute_one(data_cpu, data_access_memory) ==
+        blueend::cpu::StepResult::ExceptionPending);
+    assert(data_cpu.pending_exception == blueend::cpu::Exception::DataStorage);
+    assert(data_cpu.dar == 0x72000000u);
+    assert(data_cpu.dsisr == 1u);
+
+    data_access_memory.clear();
     executable_memory.clear();
     virtual_memory.clear();
     assert(virtual_memory.page_mapping_count() == 0);
