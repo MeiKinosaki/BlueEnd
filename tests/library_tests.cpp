@@ -637,6 +637,45 @@ int main() {
     assert(virtual_memory.read_virtual(0x50000000, tlb_probe));
     assert(tlb_probe[0] == 0x56 && tlb_probe[1] == 0x78);
 
+    // Espresso instruction fetch can use virtual mappings and execute permissions.
+    blueend::loader::RpxImage executable_image;
+    executable_image.valid = true;
+    blueend::loader::RpxLoadedSegment executable_segment;
+    executable_segment.load_address = 0x20000;
+    executable_segment.flags = 0x4; // executable backing
+    executable_segment.bytes = {0x38, 0x60, 0x00, 0x05}; // addi r3,r0,5
+    executable_image.segments.push_back(std::move(executable_segment));
+    blueend::memory::AddressSpace executable_memory;
+    assert(executable_memory.map_image(std::move(executable_image)));
+    assert(executable_memory.map_virtual_page(0x60000000, 0x20000,
+        PageRead | PageExecute, &page_error));
+    std::array<std::uint8_t, 4> fetched_instruction{};
+    blueend::memory::VirtualAccessFault fetch_fault{};
+    assert(executable_memory.read_virtual_executable(
+        0x60000000, fetched_instruction, &fetch_fault));
+    assert(fetch_fault == blueend::memory::VirtualAccessFault::None);
+
+    blueend::cpu::EspressoState virtual_cpu;
+    virtual_cpu.reset(0x60000000);
+    virtual_cpu.virtual_memory_enabled = true;
+    assert(blueend::cpu::execute_one(virtual_cpu, executable_memory) ==
+        blueend::cpu::StepResult::Executed);
+    assert(virtual_cpu.gpr[3] == 5u && virtual_cpu.pc == 0x60000004u);
+
+    assert(executable_memory.map_virtual_page(0x60001000, 0x20000,
+        PageRead, &page_error));
+    assert(!executable_memory.read_virtual_executable(
+        0x60001000, fetched_instruction, &fetch_fault));
+    assert(fetch_fault == blueend::memory::VirtualAccessFault::PermissionDenied);
+    virtual_cpu.pc = 0x60001000;
+    assert(blueend::cpu::execute_one(virtual_cpu, executable_memory) ==
+        blueend::cpu::StepResult::InstructionAccessFault);
+    assert(virtual_cpu.pending_exception == blueend::cpu::Exception::InstructionStorage);
+    assert(virtual_cpu.dar == 0x60001000u);
+    assert(virtual_cpu.dsisr == static_cast<std::uint32_t>(
+        blueend::memory::VirtualAccessFault::PermissionDenied));
+
+    executable_memory.clear();
     virtual_memory.clear();
     assert(virtual_memory.page_mapping_count() == 0);
 
