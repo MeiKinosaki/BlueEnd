@@ -260,36 +260,54 @@ bool AddressSpace::unmap_virtual_page(std::uint32_t virtual_base) noexcept {
 
 bool AddressSpace::read_virtual(std::uint32_t address,
                                 std::span<std::uint8_t> output) const {
+    return read_virtual_checked(address, output, nullptr);
+}
+
+bool AddressSpace::read_virtual_checked(
+    std::uint32_t address, std::span<std::uint8_t> output,
+    VirtualAccessFault* fault) const {
+    auto fail = [&](VirtualAccessFault reason) {
+        if (fault) *fault = reason;
+        return false;
+    };
     std::uint64_t end{};
-    if (!range_end(address, output.size(), end)) return false;
+    if (!range_end(address, output.size(), end))
+        return fail(VirtualAccessFault::AddressOverflow);
+
     std::uint64_t cursor = address;
     std::size_t copied = 0;
     while (copied < output.size()) {
         std::uint32_t physical{};
         std::uint8_t permissions{};
-        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions) ||
-            (permissions & PageRead) == 0)
-            return false;
-        const auto page_remaining = kGuestPageSize -
-            (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u));
-        const auto amount = std::min<std::size_t>(output.size() - copied, page_remaining);
-        if (!is_mapped(physical, amount)) return false;
+        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions))
+            return fail(VirtualAccessFault::UnmappedPage);
+        if ((permissions & PageRead) == 0)
+            return fail(VirtualAccessFault::PermissionDenied);
+        const auto amount = std::min<std::size_t>(
+            output.size() - copied,
+            kGuestPageSize - (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u)));
+        if (!is_mapped(physical, amount))
+            return fail(VirtualAccessFault::UnbackedPhysicalPage);
         copied += amount;
         cursor += amount;
     }
+
     cursor = address;
     copied = 0;
     while (copied < output.size()) {
         std::uint32_t physical{};
         std::uint8_t permissions{};
-        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions)) return false;
+        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions))
+            return fail(VirtualAccessFault::UnmappedPage);
         const auto amount = std::min<std::size_t>(
             output.size() - copied,
             kGuestPageSize - (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u)));
-        if (!read(physical, output.subspan(copied, amount))) return false;
+        if (!read(physical, output.subspan(copied, amount)))
+            return fail(VirtualAccessFault::UnbackedPhysicalPage);
         copied += amount;
         cursor += amount;
     }
+    if (fault) *fault = VirtualAccessFault::None;
     return true;
 }
 
@@ -343,36 +361,56 @@ bool AddressSpace::read_virtual_executable(
 
 bool AddressSpace::write_virtual(std::uint32_t address,
                                  std::span<const std::uint8_t> input) {
+    return write_virtual_checked(address, input, nullptr);
+}
+
+bool AddressSpace::write_virtual_checked(
+    std::uint32_t address, std::span<const std::uint8_t> input,
+    VirtualAccessFault* fault) {
+    auto fail = [&](VirtualAccessFault reason) {
+        if (fault) *fault = reason;
+        return false;
+    };
     std::uint64_t end{};
-    if (!range_end(address, input.size(), end)) return false;
+    if (!range_end(address, input.size(), end))
+        return fail(VirtualAccessFault::AddressOverflow);
+
     std::uint64_t cursor = address;
     std::size_t copied = 0;
     while (copied < input.size()) {
         std::uint32_t physical{};
         std::uint8_t permissions{};
-        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions) ||
-            (permissions & PageWrite) == 0)
-            return false;
+        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions))
+            return fail(VirtualAccessFault::UnmappedPage);
+        if ((permissions & PageWrite) == 0)
+            return fail(VirtualAccessFault::PermissionDenied);
         const auto amount = std::min<std::size_t>(
             input.size() - copied,
             kGuestPageSize - (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u)));
-        if (!is_mapped(physical, amount) || !is_writable(physical, amount)) return false;
+        if (!is_mapped(physical, amount))
+            return fail(VirtualAccessFault::UnbackedPhysicalPage);
+        if (!is_writable(physical, amount))
+            return fail(VirtualAccessFault::PermissionDenied);
         copied += amount;
         cursor += amount;
     }
+
     cursor = address;
     copied = 0;
     while (copied < input.size()) {
         std::uint32_t physical{};
         std::uint8_t permissions{};
-        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions)) return false;
+        if (!translate(static_cast<std::uint32_t>(cursor), physical, permissions))
+            return fail(VirtualAccessFault::UnmappedPage);
         const auto amount = std::min<std::size_t>(
             input.size() - copied,
             kGuestPageSize - (static_cast<std::uint32_t>(cursor) & (kGuestPageSize - 1u)));
-        if (!write(physical, input.subspan(copied, amount))) return false;
+        if (!write(physical, input.subspan(copied, amount)))
+            return fail(VirtualAccessFault::UnbackedPhysicalPage);
         copied += amount;
         cursor += amount;
     }
+    if (fault) *fault = VirtualAccessFault::None;
     return true;
 }
 
