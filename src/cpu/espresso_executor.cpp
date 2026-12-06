@@ -16,6 +16,8 @@ std::uint32_t read_be32(const std::array<std::uint8_t, 4>& bytes) noexcept {
 
 StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexcept {
     if (!state.instruction_address_aligned()) {
+        state.memory_fault = MemoryFault::Alignment;
+        state.dar = state.pc;
         state.pending_exception = Exception::Alignment;
         return StepResult::MisalignedInstruction;
     }
@@ -24,6 +26,7 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
         memory::VirtualAccessFault fault{};
         if (!memory.read_virtual_executable(state.pc, bytes, &fault)) {
             state.dar = state.pc;
+            state.memory_fault = static_cast<MemoryFault>(fault);
             state.dsisr = static_cast<std::uint32_t>(fault);
             state.pending_exception = Exception::InstructionStorage;
             return StepResult::InstructionAccessFault;
@@ -31,6 +34,7 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
     } else {
         if (!memory.is_executable(state.pc) || !memory.read(state.pc, bytes)) {
             state.dar = state.pc;
+            state.memory_fault = MemoryFault::UnbackedPhysicalPage;
             state.dsisr = 0;
             state.pending_exception = Exception::InstructionStorage;
             return StepResult::InstructionAccessFault;
@@ -66,6 +70,7 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
     case 32: case 34: case 36: case 38: case 40: case 42: case 44:
         executed = execute_load_store(state, memory, instruction);
         if (!executed) {
+            if (!state.virtual_memory_enabled) state.memory_fault = MemoryFault::UnbackedPhysicalPage;
             state.pending_exception = Exception::DataStorage;
             return StepResult::ExceptionPending;
         }
