@@ -1,6 +1,7 @@
 # BlueEnd
 
 ## Latest validated milestone
+- **v0.0.31b:** Espresso instruction fetch and integer load/store operations can use the virtual page table when virtual-memory mode is enabled. Instruction fetch checks execute permission; data loads/stores check virtual permissions and backing memory. Address faults populate DAR/DSISR and route to Instruction Storage or Data Storage exceptions. Windows CI build and tests passed.
 - **v0.0.30b:** Added a fixed-size 64-entry translation lookaside buffer (TLB), cached virtual-to-physical translations, hit/miss counters and invalidation on page map/unmap/clear. Tests cover cache hits and stale-entry prevention after remapping. Windows CI build and tests passed.
 - **v0.0.29b:** Initial 4 KiB virtual page mappings with virtual-to-physical translation, per-page read/write/execute permissions, unmapping, cross-page reads/writes and regression tests. Windows CI build and tests passed.
 - **v0.0.28b:** All guest memory range traversal (lookup, read, write and permission validation) now uses binary search over sorted regions; adjacent-region access and atomic permission rejection are covered by tests. Windows CI build and tests passed.
@@ -67,3 +68,7 @@ The address-space layer now offers a preliminary 4 KiB virtual page table. Virtu
 
 ## Espresso-side translation cache groundwork (v0.0.30b)
 The preliminary guest page table now uses a fixed 64-entry direct-mapped translation lookaside buffer. Repeated virtual page translations can be served from the cache; hit and miss counters are exposed for diagnostics. Mapping, unmapping and clearing the address space invalidate cached entries to prevent stale translations. Tests verify cache hits and that remapping a virtual page returns data from the new physical backing. This is an emulator-side software TLB scaffold only; it is not yet the Espresso hardware MMU or a cycle-accurate implementation.
+
+
+## Espresso virtual memory integration (v0.0.31b)
+Espresso state has an explicit virtual-memory execution flag, reset to disabled. When enabled, instruction fetch uses virtual executable-page translation; load/store D-form instructions use virtual reads/writes. Instruction fetch failures record the faulting virtual address in DAR and the preliminary access-fault code in DSISR, then raise Instruction Storage. Failed data accesses record DAR and a preliminary read/write indicator in DSISR, then raise Data Storage. The tests exercise an actual synthetic addi instruction through virtual fetch, a virtual lwz/stw sequence, and unmapped/execute-protection failures. This is initial integration only: DSISR bit definitions and all fault classes still need hardware-accurate Espresso semantics; floating-point, cache, MMU segment registers, privilege domains, and full Cafe OS process contexts remain incomplete.
