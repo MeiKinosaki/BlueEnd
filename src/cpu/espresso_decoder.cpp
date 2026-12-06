@@ -195,8 +195,17 @@ bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
 
     std::array<std::uint8_t, 4> bytes{};
     if (kind == Kind::Load) {
-        if (!memory.read(address, std::span<std::uint8_t>(bytes.data(), width)))
+        const auto output = std::span<std::uint8_t>(bytes.data(), width);
+        const bool read_ok = state.virtual_memory_enabled
+            ? memory.read_virtual(address, output)
+            : memory.read(address, output);
+        if (!read_ok) {
+            if (state.virtual_memory_enabled) {
+                state.dar = address;
+                state.dsisr = 1u; // virtual data read fault; detailed cause is supplied by the MMU layer later
+            }
             return false;
+        }
         std::uint32_t value = 0;
         for (std::size_t i = 0; i < width; ++i)
             value = (value << 8) | bytes[i];
@@ -207,8 +216,17 @@ bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
         const auto value = state.gpr[reg];
         for (std::size_t i = 0; i < width; ++i)
             bytes[i] = static_cast<std::uint8_t>(value >> ((width - 1 - i) * 8));
-        if (!memory.write(address, std::span<const std::uint8_t>(bytes.data(), width)))
+        const auto input = std::span<const std::uint8_t>(bytes.data(), width);
+        const bool write_ok = state.virtual_memory_enabled
+            ? memory.write_virtual(address, input)
+            : memory.write(address, input);
+        if (!write_ok) {
+            if (state.virtual_memory_enabled) {
+                state.dar = address;
+                state.dsisr = 2u; // virtual data write fault; detailed cause is supplied by the MMU layer later
+            }
             return false;
+        }
     }
     state.pc += 4u;
     return true;
