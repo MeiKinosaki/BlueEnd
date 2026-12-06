@@ -643,7 +643,11 @@ int main() {
     blueend::loader::RpxLoadedSegment executable_segment;
     executable_segment.load_address = 0x20000;
     executable_segment.flags = 0x4; // executable backing
-    executable_segment.bytes = {0x38, 0x60, 0x00, 0x05}; // addi r3,r0,5
+    executable_segment.bytes.assign(blueend::memory::kGuestPageSize, 0);
+    executable_segment.bytes[0] = 0x38;
+    executable_segment.bytes[1] = 0x60;
+    executable_segment.bytes[2] = 0x00;
+    executable_segment.bytes[3] = 0x05; // addi r3,r0,5
     executable_image.segments.push_back(std::move(executable_segment));
     blueend::memory::AddressSpace executable_memory;
     assert(executable_memory.map_image(std::move(executable_image)));
