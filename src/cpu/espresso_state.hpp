@@ -20,6 +20,15 @@ enum class Exception : std::uint8_t {
     FloatingPoint
 };
 
+enum class MemoryFault : std::uint8_t {
+    None,
+    UnmappedPage,
+    PermissionDenied,
+    UnbackedPhysicalPage,
+    AddressOverflow,
+    Alignment
+};
+
 struct EspressoState {
     std::array<std::uint32_t, 32> gpr{};
     // Store raw 64-bit FPR contents to preserve exact guest bit patterns.
@@ -39,6 +48,7 @@ struct EspressoState {
     std::uint32_t dsisr{};
     Exception pending_exception{Exception::None};
     bool virtual_memory_enabled{};
+    MemoryFault memory_fault{MemoryFault::None};
 
     void reset(std::uint32_t reset_vector = 0xFFF00100u) noexcept;
     bool instruction_address_aligned() const noexcept;
