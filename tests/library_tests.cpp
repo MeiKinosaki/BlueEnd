@@ -741,6 +741,15 @@ int main() {
     assert(data_cpu.dar == 0x72000004u);
     assert(data_cpu.memory_fault == blueend::cpu::MemoryFault::PermissionDenied);
 
+    // Misaligned lwz raises Alignment, not Data Storage, and records DAR.
+    data_cpu.pc = 0x61000000;
+    data_cpu.gpr[3] = 0x71000001;
+    assert(blueend::cpu::execute_one(data_cpu, data_access_memory) ==
+        blueend::cpu::StepResult::ExceptionPending);
+    assert(data_cpu.pending_exception == blueend::cpu::Exception::Alignment);
+    assert(data_cpu.memory_fault == blueend::cpu::MemoryFault::Alignment);
+    assert(data_cpu.dar == 0x71000001u);
+
     // Virtual address wraparound is reported distinctly.
     std::array<std::uint8_t, 4> overflow_probe{};
     blueend::memory::VirtualAccessFault overflow_fault{};
