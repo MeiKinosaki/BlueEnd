@@ -1,6 +1,7 @@
 # BlueEnd
 
 ## Latest validated milestone
+- **v0.0.34b:** Expanded Espresso integer execution with addc/subfc/adde/subfe/addze/subfze/neg, additional logical operations, sign extension, and rotate-and-mask instructions (rlwimi/rlwinm/rlwnm). Regression tests cover carry, logical results, rotate masks and instruction dispatch. Windows x64 build and tests passed.
 - **v0.0.33b:** Espresso now classifies misaligned data loads/stores as Alignment exceptions, records the effective address in DAR, and clears per-instruction fault diagnostics before each new instruction to avoid stale causes. Virtual instruction-fetch address overflow also has its own fault category. Windows x64 build and tests passed.
 - **v0.0.32b:** Virtual data reads/writes now return specific causes (unmapped page, permission denied, missing physical backing, address overflow). Espresso records the cause separately in a diagnostic memory-fault field and DAR; tests cover unmapped loads, read-only stores and overflow. Windows x64 build and tests passed.
 - **v0.0.31b:** Espresso instruction fetch and integer load/store operations can use the virtual page table when virtual-memory mode is enabled. Instruction fetch checks execute permission; data loads/stores check virtual permissions and backing memory. Address faults populate DAR/DSISR and route to Instruction Storage or Data Storage exceptions. Windows CI build and tests passed.
@@ -82,3 +83,7 @@ The virtual memory API now offers checked read/write variants that report a type
 
 ## Alignment and per-instruction fault state (v0.0.33b)
 The D-form integer load/store decoder now marks misaligned halfword/word accesses with the internal Alignment diagnostic and records the effective address in DAR. The execution core routes these failures to the Alignment exception rather than Data Storage. At the beginning of each instruction, the diagnostic memory-fault field is reset so a previous failed access cannot incorrectly classify a later instruction. Virtual instruction fetch reports 32-bit address-range overflow distinctly. Regression coverage includes an actual virtual lwz with a misaligned effective address, asserting the Alignment exception and DAR. The diagnostic enum remains an internal classification and does not claim exact hardware DSISR syndrome encoding.
+
+
+## Expanded Espresso integer instruction set (v0.0.34b)
+The X-form executor adds carry-aware add/subtract families (addc, subfc, adde, subfe, addze, subfze), negation, additional boolean operations (andc, eqv, nand), and sign-extension operations (extsb, extsh). The M-form executor adds rlwimi, rlwinm and rlwnm with PowerPC MSB-first mask numbering and optional CR0 recording. Tests exercise carry set/clear and carry-in behavior, logical results, sign extension, rotate/mask output, and the instruction path. This is still a subset of Espresso's PowerPC instruction set: overflow variants, many integer instructions, floating point, vector/paired-single operations, and full architectural corner cases remain unimplemented.
