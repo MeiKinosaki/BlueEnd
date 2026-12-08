@@ -727,7 +727,26 @@ int main() {
         blueend::cpu::StepResult::ExceptionPending);
     assert(data_cpu.pending_exception == blueend::cpu::Exception::DataStorage);
     assert(data_cpu.dar == 0x72000000u);
-    assert(data_cpu.dsisr == 1u);
+    assert(data_cpu.memory_fault == blueend::cpu::MemoryFault::UnmappedPage);
+
+    // A mapped but read-only virtual page reports permission denied for stw.
+    assert(data_access_memory.map_virtual_page(0x72000000, 0x31000,
+        PageRead, &page_error));
+    data_cpu.pc = 0x61000004;
+    data_cpu.gpr[3] = 0x72000000;
+    data_cpu.gpr[4] = 0xDEADBEEFu;
+    assert(blueend::cpu::execute_one(data_cpu, data_access_memory) ==
+        blueend::cpu::StepResult::ExceptionPending);
+    assert(data_cpu.pending_exception == blueend::cpu::Exception::DataStorage);
+    assert(data_cpu.dar == 0x72000004u);
+    assert(data_cpu.memory_fault == blueend::cpu::MemoryFault::PermissionDenied);
+
+    // Virtual address wraparound is reported distinctly.
+    std::array<std::uint8_t, 4> overflow_probe{};
+    blueend::memory::VirtualAccessFault overflow_fault{};
+    assert(!data_access_memory.read_virtual_checked(
+        0xFFFFFFFEu, overflow_probe, &overflow_fault));
+    assert(overflow_fault == blueend::memory::VirtualAccessFault::AddressOverflow);
 
     data_access_memory.clear();
     executable_memory.clear();
