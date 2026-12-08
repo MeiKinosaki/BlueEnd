@@ -320,7 +320,7 @@ bool AddressSpace::read_virtual_executable(
     };
     std::uint64_t end{};
     if (!range_end(address, output.size(), end))
-        return fail(VirtualAccessFault::UnbackedPhysicalPage);
+        return fail(VirtualAccessFault::AddressOverflow);
 
     std::uint64_t cursor = address;
     std::size_t copied = 0;
