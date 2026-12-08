@@ -1,6 +1,7 @@
 #include "espresso_decoder.hpp"
 
 #include <array>
+#include <bit>
 
 namespace blueend::cpu {
 namespace {
@@ -286,6 +287,49 @@ bool execute_branch(EspressoState& state, std::uint32_t instruction) noexcept {
     return false;
 }
 
+namespace {
+constexpr std::uint32_t kXerCarryBit = 1u << 29;
+
+std::uint32_t rotate_mask(std::uint32_t begin, std::uint32_t end) noexcept {
+    std::uint32_t mask = 0;
+    for (std::uint32_t bit = 0; bit < 32; ++bit) {
+        const bool selected = begin <= end
+            ? (bit >= begin && bit <= end)
+            : (bit >= begin || bit <= end);
+        if (selected) mask |= (1u << (31u - bit));
+    }
+    return mask;
+}
+
+void set_carry(EspressoState& state, bool carry) noexcept {
+    if (carry) state.xer |= kXerCarryBit;
+    else state.xer &= ~kXerCarryBit;
+}
+
+bool execute_rotate_immediate(EspressoState& state, std::uint32_t instruction) noexcept {
+    const auto opcode = instruction >> 26;
+    if (opcode != 20u && opcode != 21u && opcode != 23u) return false;
+    const auto rs = static_cast<unsigned>((instruction >> 21) & 0x1Fu);
+    const auto ra = static_cast<unsigned>((instruction >> 16) & 0x1Fu);
+    const auto shift_field = static_cast<unsigned>((instruction >> 11) & 0x1Fu);
+    const auto mb = static_cast<unsigned>((instruction >> 6) & 0x1Fu);
+    const auto me = static_cast<unsigned>((instruction >> 1) & 0x1Fu);
+    const auto shift = opcode == 23u
+        ? static_cast<unsigned>(state.gpr[shift_field] & 0x1Fu)
+        : shift_field;
+    const auto rotated = std::rotl(state.gpr[rs], static_cast<int>(shift));
+    const auto mask = rotate_mask(mb, me);
+    const auto selected = rotated & mask;
+    std::uint32_t result = selected;
+    if (opcode == 20u)
+        result = (state.gpr[ra] & ~mask) | selected; // rlwimi
+    state.gpr[ra] = result;
+    if ((instruction & 1u) != 0) update_cr0(state, result);
+    state.pc += 4u;
+    return true;
+}
+}
+
 bool execute_integer_xform(EspressoState& state, std::uint32_t instruction) noexcept {
     if ((instruction >> 26) != 31u) return false;
     const auto rs_rt = static_cast<std::uint8_t>((instruction >> 21) & 0x1Fu);
@@ -297,23 +341,59 @@ bool execute_integer_xform(EspressoState& state, std::uint32_t instruction) noex
     const std::uint32_t b = state.gpr[rb];
     std::uint32_t result = 0;
     std::uint8_t destination = rs_rt;
+    const auto lhs = state.gpr[ra];
+    const auto carry_in = (state.xer & kXerCarryBit) != 0u ? 1u : 0u;
+    std::uint64_t wide = 0;
     switch (xo) {
-    case 266: result = state.gpr[ra] + b; break; // add RT,RA,RB
-    case 40:  result = b - state.gpr[ra]; break; // subf RT,RA,RB
-    case 235: result = static_cast<std::uint32_t>(
-                    static_cast<std::uint64_t>(state.gpr[ra]) * b); break; // mullw RT,RA,RB
-    case 28:  destination = ra; result = a & b; break; // and RA,RS,RB
-    case 444: destination = ra; result = a | b; break; // or RA,RS,RB
-    case 316: destination = ra; result = a ^ b; break; // xor RA,RS,RB
-    case 124: destination = ra; result = ~(a | b); break; // nor RA,RS,RB
-    case 26: {
-        destination = ra;
-        std::uint32_t count = 0;
-        for (std::uint32_t mask = 0x80000000u; mask != 0 && (a & mask) == 0; mask >>= 1)
-            ++count;
-        result = count;
+    case 8: // subfc RT,RA,RB
+        wide = static_cast<std::uint64_t>(b) +
+               static_cast<std::uint64_t>(~lhs);
+        result = static_cast<std::uint32_t>(wide + 1u);
+        set_carry(state, wide >= 0xFFFFFFFFull);
         break;
-    }
+    case 10: // addc RT,RA,RB
+        wide = static_cast<std::uint64_t>(lhs) + b;
+        result = static_cast<std::uint32_t>(wide);
+        set_carry(state, (wide >> 32) != 0u);
+        break;
+    case 40: result = b - lhs; break; // subf RT,RA,RB
+    case 104: result = 0u - lhs; break; // neg RT,RA
+    case 136: // subfe RT,RA,RB = RB + ~RA + CA
+        wide = static_cast<std::uint64_t>(b) +
+               static_cast<std::uint64_t>(~lhs) + carry_in;
+        result = static_cast<std::uint32_t>(wide);
+        set_carry(state, (wide >> 32) != 0u);
+        break;
+    case 138: // adde RT,RA,RB = RA + RB + CA
+        wide = static_cast<std::uint64_t>(lhs) + b + carry_in;
+        result = static_cast<std::uint32_t>(wide);
+        set_carry(state, (wide >> 32) != 0u);
+        break;
+    case 200: // subfze RT,RA = ~RA + CA
+        wide = static_cast<std::uint64_t>(~lhs) + carry_in;
+        result = static_cast<std::uint32_t>(wide);
+        set_carry(state, (wide >> 32) != 0u);
+        break;
+    case 202: // addze RT,RA = RA + CA
+        wide = static_cast<std::uint64_t>(lhs) + carry_in;
+        result = static_cast<std::uint32_t>(wide);
+        set_carry(state, (wide >> 32) != 0u);
+        break;
+    case 235: result = static_cast<std::uint32_t>(
+                    static_cast<std::uint64_t>(lhs) * b); break; // mullw
+    case 26: destination = ra; result = std::countl_zero(a); break; // cntlzw
+    case 28: destination = ra; result = a & b; break; // and
+    case 60: destination = ra; result = a & ~b; break; // andc
+    case 124: destination = ra; result = ~(a | b); break; // nor
+    case 284: destination = ra; result = ~(a ^ b); break; // eqv
+    case 316: destination = ra; result = a ^ b; break; // xor
+    case 412: destination = ra; result = a | ~b; break; // orc
+    case 444: destination = ra; result = a | b; break; // or
+    case 476: destination = ra; result = ~(a & b); break; // nand
+    case 954: destination = ra; result = static_cast<std::uint32_t>(
+                    static_cast<std::int32_t>(static_cast<std::int8_t>(a))); break; // extsb
+    case 922: destination = ra; result = static_cast<std::uint32_t>(
+                    static_cast<std::int32_t>(static_cast<std::int16_t>(a))); break; // extsh
     case 24: {
         destination = ra;
         const auto shift = b & 0x3Fu;
