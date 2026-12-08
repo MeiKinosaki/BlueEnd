@@ -1,6 +1,7 @@
 # BlueEnd
 
 ## Latest validated milestone
+- **v0.0.32b:** Virtual data reads/writes now return specific causes (unmapped page, permission denied, missing physical backing, address overflow). Espresso records the cause separately in a diagnostic memory-fault field and DAR; tests cover unmapped loads, read-only stores and overflow. Windows x64 build and tests passed.
 - **v0.0.31b:** Espresso instruction fetch and integer load/store operations can use the virtual page table when virtual-memory mode is enabled. Instruction fetch checks execute permission; data loads/stores check virtual permissions and backing memory. Address faults populate DAR/DSISR and route to Instruction Storage or Data Storage exceptions. Windows CI build and tests passed.
 - **v0.0.30b:** Added a fixed-size 64-entry translation lookaside buffer (TLB), cached virtual-to-physical translations, hit/miss counters and invalidation on page map/unmap/clear. Tests cover cache hits and stale-entry prevention after remapping. Windows CI build and tests passed.
 - **v0.0.29b:** Initial 4 KiB virtual page mappings with virtual-to-physical translation, per-page read/write/execute permissions, unmapping, cross-page reads/writes and regression tests. Windows CI build and tests passed.
@@ -72,3 +73,7 @@ The preliminary guest page table now uses a fixed 64-entry direct-mapped transla
 
 ## Espresso virtual memory integration (v0.0.31b)
 Espresso state has an explicit virtual-memory execution flag, reset to disabled. When enabled, instruction fetch uses virtual executable-page translation; load/store D-form instructions use virtual reads/writes. Instruction fetch failures record the faulting virtual address in DAR and the preliminary access-fault code in DSISR, then raise Instruction Storage. Failed data accesses record DAR and a preliminary read/write indicator in DSISR, then raise Data Storage. The tests exercise an actual synthetic addi instruction through virtual fetch, a virtual lwz/stw sequence, and unmapped/execute-protection failures. This is initial integration only: DSISR bit definitions and all fault classes still need hardware-accurate Espresso semantics; floating-point, cache, MMU segment registers, privilege domains, and full Cafe OS process contexts remain incomplete.
+
+
+## Detailed virtual access-fault diagnostics (v0.0.32b)
+The virtual memory API now offers checked read/write variants that report a typed fault reason without changing the existing simple boolean API. Causes distinguish unmapped virtual pages, virtual permission denial, missing physical backing and 32-bit guest-address overflow. Espresso records the faulting effective address in DAR and stores this internal diagnostic category in `memory_fault`, separately from DSISR. Tests cover an unmapped load, a store through a read-only mapping and address overflow. The diagnostic category is not claimed to be a hardware-accurate DSISR encoding; exact Espresso exception syndrome bits and privileged MMU behavior remain future work.
