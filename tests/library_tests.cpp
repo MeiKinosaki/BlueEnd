@@ -315,13 +315,13 @@ int main() {
     const auto rlwinm = (20u << 26) | (3u << 21) | (4u << 16) |
                         (8u << 11) | (8u << 6) | (23u << 1);
     assert(blueend::cpu::execute_rotate_immediate(rotate_state, rlwinm));
-    assert(rotate_state.gpr[4] == 0x34560000u);
+    assert(rotate_state.gpr[4] == 0x00567800u);
     // rlwimi merges selected rotated bits into the old destination.
     rotate_state.gpr[4] = 0xA5A5A5A5u;
     const auto rlwimi = (20u << 26) | (3u << 21) | (4u << 16) |
                         (8u << 11) | (8u << 6) | (23u << 1);
     assert(blueend::cpu::execute_rotate_immediate(rotate_state, rlwimi));
-    assert(rotate_state.gpr[4] == ((0xA5A5A5A5u & 0xFF0000FFu) | 0x00345600u));
+    assert(rotate_state.gpr[4] == 0xA55678A5u);
     // rlwnm takes the rotate count from the low five bits of RB.
     rotate_state.gpr[5] = 4u;
     const auto rlwnm = (23u << 26) | (3u << 21) | (6u << 16) |
