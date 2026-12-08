@@ -17,6 +17,7 @@ struct DecodedImmediate {
 };
 std::optional<DecodedImmediate> decode_immediate(std::uint32_t instruction) noexcept;
 bool execute_immediate(EspressoState& state, std::uint32_t instruction) noexcept;
+bool execute_rotate_immediate(EspressoState& state, std::uint32_t instruction) noexcept;
 
 // D-form carry arithmetic: subfic, addic and addic.
 bool execute_arithmetic_immediate(EspressoState& state, std::uint32_t instruction) noexcept;
