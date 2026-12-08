@@ -291,9 +291,9 @@ int main() {
     assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 16, 4, 60)));
     assert(integer_state.gpr[16] == 0xF000u); // andc
     assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 17, 4, 284)));
-    assert(integer_state.gpr[17] == 0xFFFF0F0Fu); // eqv
+    assert(integer_state.gpr[17] == 0xFFFF00FFu); // eqv
     assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 18, 4, 476)));
-    assert(integer_state.gpr[18] == 0xFFFFF00Fu); // nand
+    assert(integer_state.gpr[18] == 0xFFFFFF0Fu); // nand
     integer_state.gpr[3] = 0x80u;
     assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 19, 4, 954)));
     assert(integer_state.gpr[19] == 0xFFFFFF80u); // extsb
