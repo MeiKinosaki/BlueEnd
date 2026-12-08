@@ -190,8 +190,11 @@ bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
     default: return false;
     }
 
-    if ((width == 2 && (address & 1u)) || (width == 4 && (address & 3u)))
+    if ((width == 2 && (address & 1u)) || (width == 4 && (address & 3u))) {
+        state.dar = address;
+        state.memory_fault = MemoryFault::Alignment;
         return false;
+    }
 
     std::array<std::uint8_t, 4> bytes{};
     if (kind == Kind::Load) {
