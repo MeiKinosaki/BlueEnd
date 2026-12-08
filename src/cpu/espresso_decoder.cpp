@@ -345,6 +345,7 @@ bool execute_integer_xform(EspressoState& state, std::uint32_t instruction) noex
     const auto carry_in = (state.xer & kXerCarryBit) != 0u ? 1u : 0u;
     std::uint64_t wide = 0;
     switch (xo) {
+    case 266: result = lhs + b; break; // add RT,RA,RB
     case 8: // subfc RT,RA,RB
         wide = static_cast<std::uint64_t>(b) +
                static_cast<std::uint64_t>(~lhs) + 1u;
