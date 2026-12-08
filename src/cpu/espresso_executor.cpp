@@ -70,7 +70,12 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
     case 32: case 34: case 36: case 38: case 40: case 42: case 44:
         executed = execute_load_store(state, memory, instruction);
         if (!executed) {
-            if (!state.virtual_memory_enabled) state.memory_fault = MemoryFault::UnbackedPhysicalPage;
+            if (state.memory_fault == MemoryFault::Alignment) {
+                state.pending_exception = Exception::Alignment;
+                return StepResult::ExceptionPending;
+            }
+            if (!state.virtual_memory_enabled)
+                state.memory_fault = MemoryFault::UnbackedPhysicalPage;
             state.pending_exception = Exception::DataStorage;
             return StepResult::ExceptionPending;
         }
