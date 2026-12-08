@@ -347,9 +347,9 @@ bool execute_integer_xform(EspressoState& state, std::uint32_t instruction) noex
     switch (xo) {
     case 8: // subfc RT,RA,RB
         wide = static_cast<std::uint64_t>(b) +
-               static_cast<std::uint64_t>(~lhs);
-        result = static_cast<std::uint32_t>(wide + 1u);
-        set_carry(state, wide >= 0xFFFFFFFFull);
+               static_cast<std::uint64_t>(~lhs) + 1u;
+        result = static_cast<std::uint32_t>(wide);
+        set_carry(state, (wide >> 32) != 0u);
         break;
     case 10: // addc RT,RA,RB
         wide = static_cast<std::uint64_t>(lhs) + b;
