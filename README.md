@@ -1,6 +1,7 @@
 # BlueEnd
 
 ## Latest validated milestone
+- **v0.0.33b:** Espresso now classifies misaligned data loads/stores as Alignment exceptions, records the effective address in DAR, and clears per-instruction fault diagnostics before each new instruction to avoid stale causes. Virtual instruction-fetch address overflow also has its own fault category. Windows x64 build and tests passed.
 - **v0.0.32b:** Virtual data reads/writes now return specific causes (unmapped page, permission denied, missing physical backing, address overflow). Espresso records the cause separately in a diagnostic memory-fault field and DAR; tests cover unmapped loads, read-only stores and overflow. Windows x64 build and tests passed.
 - **v0.0.31b:** Espresso instruction fetch and integer load/store operations can use the virtual page table when virtual-memory mode is enabled. Instruction fetch checks execute permission; data loads/stores check virtual permissions and backing memory. Address faults populate DAR/DSISR and route to Instruction Storage or Data Storage exceptions. Windows CI build and tests passed.
 - **v0.0.30b:** Added a fixed-size 64-entry translation lookaside buffer (TLB), cached virtual-to-physical translations, hit/miss counters and invalidation on page map/unmap/clear. Tests cover cache hits and stale-entry prevention after remapping. Windows CI build and tests passed.
@@ -77,3 +78,7 @@ Espresso state has an explicit virtual-memory execution flag, reset to disabled.
 
 ## Detailed virtual access-fault diagnostics (v0.0.32b)
 The virtual memory API now offers checked read/write variants that report a typed fault reason without changing the existing simple boolean API. Causes distinguish unmapped virtual pages, virtual permission denial, missing physical backing and 32-bit guest-address overflow. Espresso records the faulting effective address in DAR and stores this internal diagnostic category in `memory_fault`, separately from DSISR. Tests cover an unmapped load, a store through a read-only mapping and address overflow. The diagnostic category is not claimed to be a hardware-accurate DSISR encoding; exact Espresso exception syndrome bits and privileged MMU behavior remain future work.
+
+
+## Alignment and per-instruction fault state (v0.0.33b)
+The D-form integer load/store decoder now marks misaligned halfword/word accesses with the internal Alignment diagnostic and records the effective address in DAR. The execution core routes these failures to the Alignment exception rather than Data Storage. At the beginning of each instruction, the diagnostic memory-fault field is reset so a previous failed access cannot incorrectly classify a later instruction. Virtual instruction fetch reports 32-bit address-range overflow distinctly. Regression coverage includes an actual virtual lwz with a misaligned effective address, asserting the Alignment exception and DAR. The diagnostic enum remains an internal classification and does not claim exact hardware DSISR syndrome encoding.
