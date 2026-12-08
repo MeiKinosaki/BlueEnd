@@ -270,11 +270,64 @@ int main() {
     integer_state.gpr[4] = 0u;
     assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(15, 3, 4, 266, true)));
     assert(integer_state.gpr[15] == 0u && (integer_state.cr >> 28) == 2u);
+    // Extended integer arithmetic and logical operations.
+    integer_state.gpr[3] = 0xFFFFFFFFu;
+    integer_state.gpr[4] = 0u;
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 10)));
+    assert(integer_state.gpr[5] == 0xFFFFFFFFu);
+    assert((integer_state.xer & (1u << 29)) == 0u); // addc has no carry.
+    integer_state.gpr[3] = 0xFFFFFFFFu;
+    integer_state.gpr[4] = 1u;
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 10)));
+    assert(integer_state.gpr[5] == 0u);
+    assert((integer_state.xer & (1u << 29)) != 0u);
+    integer_state.gpr[3] = 0u;
+    integer_state.gpr[4] = 0u;
+    integer_state.xer |= (1u << 29);
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 138)));
+    assert(integer_state.gpr[5] == 1u); // adde consumes CA.
+    integer_state.gpr[3] = 0xF0F0u;
+    integer_state.gpr[4] = 0x0FF0u;
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 16, 4, 60)));
+    assert(integer_state.gpr[16] == 0xF000u); // andc
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 17, 4, 284)));
+    assert(integer_state.gpr[17] == 0xFFFF0F0Fu); // eqv
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 18, 4, 476)));
+    assert(integer_state.gpr[18] == 0xFFFFF00Fu); // nand
+    integer_state.gpr[3] = 0x80u;
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 19, 4, 954)));
+    assert(integer_state.gpr[19] == 0xFFFFFF80u); // extsb
+    integer_state.gpr[3] = 0x8001u;
+    assert(blueend::cpu::execute_integer_xform(integer_state, encode_xo(3, 20, 4, 922)));
+    assert(integer_state.gpr[20] == 0xFFFF8001u); // extsh
+
     const auto integer_pc = integer_state.pc;
     assert(!blueend::cpu::execute_integer_xform(integer_state, encode_xo(5, 3, 4, 266) | 0x400u));
     assert(!blueend::cpu::execute_integer_xform(integer_state, 0x60000000u));
     assert(integer_state.pc == integer_pc);
 
+
+    // Rotate-and-mask immediate instructions (rlwinm, rlwimi, rlwnm).
+    blueend::cpu::EspressoState rotate_state;
+    rotate_state.reset(0x5800);
+    rotate_state.gpr[3] = 0x12345678u;
+    // rlwinm r4,r3,8,8,23 -> rotate left then retain bits 8..23.
+    const auto rlwinm = (20u << 26) | (3u << 21) | (4u << 16) |
+                        (8u << 11) | (8u << 6) | (23u << 1);
+    assert(blueend::cpu::execute_rotate_immediate(rotate_state, rlwinm));
+    assert(rotate_state.gpr[4] == 0x34560000u);
+    // rlwimi merges selected rotated bits into the old destination.
+    rotate_state.gpr[4] = 0xA5A5A5A5u;
+    const auto rlwimi = (20u << 26) | (3u << 21) | (4u << 16) |
+                        (8u << 11) | (8u << 6) | (23u << 1);
+    assert(blueend::cpu::execute_rotate_immediate(rotate_state, rlwimi));
+    assert(rotate_state.gpr[4] == ((0xA5A5A5A5u & 0xFF0000FFu) | 0x00345600u));
+    // rlwnm takes the rotate count from the low five bits of RB.
+    rotate_state.gpr[5] = 4u;
+    const auto rlwnm = (23u << 26) | (3u << 21) | (6u << 16) |
+                       (5u << 11) | (0u << 6) | (31u << 1);
+    assert(blueend::cpu::execute_rotate_immediate(rotate_state, rlwnm));
+    assert(rotate_state.gpr[6] == 0x23456781u);
 
     // Single-step CPU execution fetches big-endian instructions from executable guest memory.
     blueend::loader::RpxImage program_image;
