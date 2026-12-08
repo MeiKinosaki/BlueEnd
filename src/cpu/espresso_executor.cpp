@@ -58,6 +58,9 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
     case 14: case 15: case 24: case 25: case 28:
         executed = execute_immediate(state, instruction);
         break;
+    case 20: case 21: case 23:
+        executed = execute_rotate_immediate(state, instruction);
+        break;
     case 16: case 18:
         executed = execute_branch(state, instruction);
         break;
