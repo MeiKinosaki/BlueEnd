@@ -15,6 +15,9 @@ std::uint32_t read_be32(const std::array<std::uint8_t, 4>& bytes) noexcept {
 }
 
 StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexcept {
+    // Each instruction starts with a fresh diagnostic; a previous fault must not
+    // influence exception routing for the next instruction.
+    state.memory_fault = MemoryFault::None;
     if (!state.instruction_address_aligned()) {
         state.memory_fault = MemoryFault::Alignment;
         state.dar = state.pc;
