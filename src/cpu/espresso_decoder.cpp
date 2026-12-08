@@ -305,6 +305,7 @@ void set_carry(EspressoState& state, bool carry) noexcept {
     if (carry) state.xer |= kXerCarryBit;
     else state.xer &= ~kXerCarryBit;
 }
+}
 
 bool execute_rotate_immediate(EspressoState& state, std::uint32_t instruction) noexcept {
     const auto opcode = instruction >> 26;
@@ -327,7 +328,6 @@ bool execute_rotate_immediate(EspressoState& state, std::uint32_t instruction) n
     if ((instruction & 1u) != 0) update_cr0(state, result);
     state.pc += 4u;
     return true;
-}
 }
 
 bool execute_integer_xform(EspressoState& state, std::uint32_t instruction) noexcept {
