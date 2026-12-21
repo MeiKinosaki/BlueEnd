@@ -607,6 +607,25 @@ int main() {
         relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
     assert(relocation_error.empty());
     assert((relocation_buffers[1] == std::vector<std::uint8_t>{0, 0, 0x20, 0x24}));
+    // R_PPC_ADDR16_LO extracts the low half of the resolved guest address.
+    relocation_symbol.section_index = 0xFFF1u; // SHN_ABS
+    relocation_symbol.value = 0x12345678u;
+    relocation_module.info.symbols[0] = relocation_symbol;
+    relocation_module.info.relocations[0].type = 4;
+    relocation_module.info.relocations[0].addend = 0;
+    relocation_buffers[1] = {0, 0};
+    assert(blueend::loader::apply_rpl_relocations(
+        relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
+    assert((relocation_buffers[1] == std::vector<std::uint8_t>{0x56, 0x78}));
+    // R_PPC_REL24 patches only the branch displacement, preserving LK.
+    relocation_module.info.relocations[0].type = 10;
+    relocation_module.info.relocations[0].addend = 0;
+    relocation_buffers[1] = {0x48, 0, 0, 1}; // bl with a zero displacement
+    relocation_addresses[1] = 0x1000;
+    relocation_symbol.value = 0x1100;
+    assert(blueend::loader::apply_rpl_relocations(
+        relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
+    assert((relocation_buffers[1] == std::vector<std::uint8_t>{0x48, 0, 1, 1}));
     // Unsupported relocations fail atomically and leave all target bytes untouched.
     relocation_module.info.relocations[0].type = 250;
     const auto before_unsupported = relocation_buffers;
