@@ -563,7 +563,7 @@ int main() {
     write_bytes(valid_rpx, valid_bytes);
     // Allocatable .text and .bss sections may not overlap in guest address space.
     auto overlapping_rpx = valid_bytes;
-    put32(overlapping_rpx, 52 + 2 * 40 + 12, 0x1002);
+    put32(overlapping_rpx, 52 + 2 * 40 + 12, 0x1000);
     const auto overlapping_path = root / "overlapping.rpx";
     write_bytes(overlapping_path, overlapping_rpx);
     const auto overlapping_plan = blueend::loader::build_rpx_load_plan(overlapping_path);
