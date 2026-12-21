@@ -432,6 +432,11 @@ bool apply_rpl_relocations(const RplResult& module,
                 const auto encoded = instruction & 0x03FFFFFCu;
                 addend = static_cast<std::int32_t>(encoded);
                 if ((encoded & 0x02000000u) != 0) addend -= 0x04000000;
+            } else if (relocation.type == 11) {
+                const auto instruction = read32(bytes, offset);
+                const auto encoded = instruction & 0x0000FFFCu;
+                addend = static_cast<std::int32_t>(encoded);
+                if ((encoded & 0x00008000u) != 0) addend -= 0x00010000;
             }
         }
         const std::int64_t place = static_cast<std::int64_t>(section_addresses[target]) +
@@ -470,6 +475,17 @@ bool apply_rpl_relocations(const RplResult& module,
                 return fail_relocation("R_PPC_REL24 instruction or displacement is invalid.");
             write32(bytes, offset, (instruction & ~0x03FFFFFCu) |
                     (static_cast<std::uint32_t>(displacement) & 0x03FFFFFCu));
+            break;
+        }
+        case 11: { // R_PPC_REL14
+            const auto instruction = read32(bytes, offset);
+            const auto displacement = value - place;
+            if ((instruction >> 26) != 16u || (instruction & 2u) != 0 ||
+                (displacement & 3ll) != 0 ||
+                displacement < -0x8000ll || displacement > 0x7FFCull)
+                return fail_relocation("R_PPC_REL14 instruction or displacement is invalid.");
+            write32(bytes, offset, (instruction & ~0x0000FFFCu) |
+                    (static_cast<std::uint32_t>(displacement) & 0x0000FFFCu));
             break;
         }
         case 26: // R_PPC_REL32
