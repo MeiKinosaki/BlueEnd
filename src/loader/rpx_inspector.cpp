@@ -111,6 +111,92 @@ RpxResult inspect_rpx(const std::filesystem::path& file) {
     result.info = std::move(info);
     return result;
 }
+RplResult inspect_rpl(const std::filesystem::path& file) {
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(file, ec);
+    auto fail_rpl = [](const char* message) {
+        RplResult result;
+        result.error = message;
+        return result;
+    };
+    if (ec || size < kElfHeaderSize)
+        return fail_rpl("RPL file is missing, unreadable, or shorter than an ELF32 header.");
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return fail_rpl("Could not open RPL file.");
+    std::array<std::uint8_t, kElfHeaderSize> header{};
+    in.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
+    if (!in) return fail_rpl("Could not read RPL ELF32 header.");
+    if (header[0] != 0x7f || header[1] != 'E' || header[2] != 'L' || header[3] != 'F')
+        return fail_rpl("Invalid RPL ELF magic.");
+    if (header[4] != 1 || header[5] != 2 || header[6] != 1 ||
+        be32(header.data() + 20) != 1)
+        return fail_rpl("RPL must be ELF32, big-endian, and version 1.");
+    if (be16(header.data() + 16) != 1)
+        return fail_rpl("RPL must be an ELF relocatable object (ET_REL).");
+    if (be16(header.data() + 18) != 20)
+        return fail_rpl("RPL machine is not PowerPC.");
+    if (be16(header.data() + 40) != kElfHeaderSize)
+        return fail_rpl("Unexpected RPL ELF32 header size.");
+    const auto phoff = be32(header.data() + 28);
+    const auto phentsize = be16(header.data() + 42);
+    const auto phnum = be16(header.data() + 44);
+    if (phoff != 0 || phentsize != 0 || phnum != 0)
+        return fail_rpl("RPL relocatable modules must not contain program headers.");
+    const auto shoff = be32(header.data() + 32);
+    const auto shentsize = be16(header.data() + 46);
+    const auto shnum = be16(header.data() + 48);
+    const auto shstrndx = be16(header.data() + 50);
+    if (shnum == 0 || shentsize != kSectionHeaderSize || shstrndx >= shnum)
+        return fail_rpl("Invalid or unsupported RPL section-header table.");
+    const std::uint64_t table_size = static_cast<std::uint64_t>(shnum) * shentsize;
+    if (!range_ok(shoff, table_size, size))
+        return fail_rpl("RPL section-header table exceeds file bounds.");
+    std::vector<std::uint8_t> sections(static_cast<std::size_t>(table_size));
+    in.seekg(static_cast<std::streamoff>(shoff), std::ios::beg);
+    in.read(reinterpret_cast<char*>(sections.data()), static_cast<std::streamsize>(sections.size()));
+    if (!in) return fail_rpl("Could not read RPL section-header table.");
+    const auto* names_header = sections.data() + static_cast<std::size_t>(shstrndx) * shentsize;
+    const auto names_offset = be32(names_header + 16);
+    const auto names_size = be32(names_header + 20);
+    if (be32(names_header + 4) != kShtStrtab ||
+        !range_ok(names_offset, names_size, size) || names_size == 0 ||
+        names_size > 16u * 1024u * 1024u)
+        return fail_rpl("Invalid or oversized RPL section-name string table.");
+    std::vector<char> names(names_size);
+    in.seekg(static_cast<std::streamoff>(names_offset), std::ios::beg);
+    in.read(names.data(), static_cast<std::streamsize>(names.size()));
+    if (!in) return fail_rpl("Could not read RPL section-name string table.");
+    if (names.front() != '\0' || names.back() != '\0')
+        return fail_rpl("RPL section-name string table must begin and end with null bytes.");
+    RplResult result;
+    result.info.section_count = shnum;
+    result.info.sections.reserve(shnum);
+    result.info.section_names.reserve(shnum);
+    for (std::uint16_t i = 0; i < shnum; ++i) {
+        const auto* section = sections.data() + static_cast<std::size_t>(i) * shentsize;
+        const auto name_offset = be32(section);
+        const auto type = be32(section + 4);
+        const auto flags = be32(section + 8);
+        const auto address = be32(section + 12);
+        const auto offset = be32(section + 16);
+        const auto section_size = be32(section + 20);
+        const auto alignment = be32(section + 32);
+        if (name_offset >= names.size())
+            return fail_rpl("RPL section name offset is outside the string table.");
+        if (type != kShtNobits && !range_ok(offset, section_size, size))
+            return fail_rpl("An RPL section exceeds file bounds.");
+        if (alignment > 1 && !is_power_of_two(alignment))
+            return fail_rpl("An RPL section has invalid alignment.");
+        const auto begin = names.begin() + name_offset;
+        const auto end = std::find(begin, names.end(), '\0');
+        if (end == names.end()) return fail_rpl("RPL section name is not null-terminated.");
+        std::string name(begin, end);
+        result.info.section_names.push_back(name);
+        result.info.sections.push_back({std::move(name), type, flags, address, offset, section_size, alignment});
+    }
+    result.valid = true;
+    return result;
+}
 RpxLoadPlan build_rpx_load_plan(const std::filesystem::path& file, std::uint64_t max_memory_bytes) {
     const auto inspected = inspect_rpx(file);
     if (!inspected.valid) return plan_fail(inspected.error.c_str());
