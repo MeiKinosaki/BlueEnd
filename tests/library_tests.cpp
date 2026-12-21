@@ -16,6 +16,7 @@
 #include <array>
 #include <cstdint>
 #include <vector>
+#include <utility>
 
 namespace {
 void put16(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint16_t value) {
@@ -88,6 +89,20 @@ int main() {
     assert(host_budget.used_bytes() == 0);
     assert(host_budget.try_reserve(0));
     assert(host_budget.release(0));
+
+    // RAII reservations return host memory automatically and transfer ownership on move.
+    {
+        blueend::memory::HostMemoryReservation reservation(host_budget, 256);
+        assert(reservation.valid() && reservation.size_bytes() == 256);
+        assert(host_budget.used_bytes() == 256);
+        blueend::memory::HostMemoryReservation moved(std::move(reservation));
+        assert(moved.valid() && moved.size_bytes() == 256);
+        assert(!reservation.valid());
+        assert(host_budget.used_bytes() == 256);
+        blueend::memory::HostMemoryReservation rejected(host_budget, 1025);
+        assert(!rejected.valid());
+    }
+    assert(host_budget.used_bytes() == 0);
 
     // Signed and unsigned immediate comparisons update the selected CR field.
     blueend::cpu::EspressoState compare_state;
