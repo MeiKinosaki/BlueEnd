@@ -574,6 +574,26 @@ int main() {
     assert(std::all_of(loaded.segments[1].bytes.begin(), loaded.segments[1].bytes.end(),
                        [](std::uint8_t value) { return value == 0; }));
 
+    // RPX payload allocations are reserved before loading and released with
+    // the owning BudgetedRpxImage.
+    blueend::memory::HostMemoryBudget rpx_host_budget(20);
+    {
+        auto budgeted = blueend::loader::load_rpx_segments(valid_rpx, rpx_host_budget);
+        assert(budgeted.valid());
+        assert(budgeted.image.total_memory_size == 20);
+        assert(rpx_host_budget.used_bytes() == 20);
+        assert(rpx_host_budget.available_bytes() == 0);
+    }
+    assert(rpx_host_budget.used_bytes() == 0);
+    {
+        blueend::memory::HostMemoryBudget insufficient_budget(19);
+        auto rejected = blueend::loader::load_rpx_segments(valid_rpx, insufficient_budget);
+        assert(!rejected.valid());
+        assert(!rejected.image.valid);
+        assert(!rejected.image.error.empty());
+        assert(insufficient_budget.used_bytes() == 0);
+    }
+
     auto bad_alignment = valid_bytes;
     put32(bad_alignment, 52 + 40 + 32, 3);
     const auto bad_alignment_rpx = root / "bad-alignment.rpx";
