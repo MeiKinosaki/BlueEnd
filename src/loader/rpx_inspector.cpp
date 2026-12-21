@@ -11,6 +11,9 @@ constexpr std::uint32_t kElfHeaderSize = 52;
 constexpr std::uint32_t kSectionHeaderSize = 40;
 constexpr std::uint32_t kShtStrtab = 3;
 constexpr std::uint32_t kShtNobits = 8;
+constexpr std::uint32_t kShtSymtab = 2;
+constexpr std::uint32_t kShtRela = 4;
+constexpr std::uint32_t kShtRel = 9;
 constexpr std::uint32_t kShfAlloc = 0x2;
 constexpr std::uint32_t kShfExecInstr = 0x4;
 std::uint16_t be16(const std::uint8_t* p) {
@@ -104,7 +107,8 @@ RpxResult inspect_rpx(const std::filesystem::path& file) {
         if (end == names.end()) return fail("Section name is not null-terminated.");
         const auto name = std::string(begin, end);
         info.section_names.push_back(name);
-        info.sections.push_back({name, type, flags, address, offset, section_size, alignment});
+        info.sections.push_back({name, type, flags, address, offset, section_size, alignment,
+                                 be32(section + 24), be32(section + 28), be32(section + 36)});
     }
     RpxResult result;
     result.valid = true;
@@ -192,7 +196,88 @@ RplResult inspect_rpl(const std::filesystem::path& file) {
         if (end == names.end()) return fail_rpl("RPL section name is not null-terminated.");
         std::string name(begin, end);
         result.info.section_names.push_back(name);
-        result.info.sections.push_back({std::move(name), type, flags, address, offset, section_size, alignment});
+        result.info.sections.push_back({std::move(name), type, flags, address, offset, section_size, alignment,
+                                        be32(section + 24), be32(section + 28), be32(section + 36)});
+    }
+    // Decode ELF32 symbol tables and relocation records without applying them.
+    std::vector<std::vector<RplSymbol>> symbols_by_section(shnum);
+    for (std::uint16_t i = 0; i < shnum; ++i) {
+        const auto& section = result.info.sections[i];
+        if (section.type != kShtSymtab && section.type != 11u) continue; // SYMTAB / DYNSYM
+        if (section.entry_size != 16u || section.size % 16u != 0 ||
+            section.link >= shnum || result.info.sections[section.link].type != kShtStrtab)
+            return fail_rpl("Invalid RPL symbol-table entry size or linked string table.");
+        const auto& strings_section = result.info.sections[section.link];
+        if (strings_section.size == 0 || strings_section.size > 16u * 1024u * 1024u)
+            return fail_rpl("Invalid or oversized RPL symbol-name string table.");
+        std::vector<char> strings(strings_section.size);
+        in.clear();
+        in.seekg(static_cast<std::streamoff>(strings_section.file_offset), std::ios::beg);
+        in.read(strings.data(), static_cast<std::streamsize>(strings.size()));
+        if (!in || strings.front() != '\0' || strings.back() != '\0')
+            return fail_rpl("Could not validate RPL symbol-name string table.");
+        const auto count = section.size / 16u;
+        auto& table = symbols_by_section[i];
+        table.reserve(count);
+        for (std::uint32_t n = 0; n < count; ++n) {
+            std::array<std::uint8_t, 16> raw{};
+            in.clear();
+            in.seekg(static_cast<std::streamoff>(section.file_offset + n * 16u), std::ios::beg);
+            in.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(raw.size()));
+            if (!in) return fail_rpl("Could not read complete RPL symbol table.");
+            const auto name_offset = be32(raw.data());
+            if (name_offset >= strings.size())
+                return fail_rpl("RPL symbol name offset is outside its string table.");
+            const auto begin = strings.begin() + name_offset;
+            const auto end = std::find(begin, strings.end(), '\0');
+            if (end == strings.end()) return fail_rpl("RPL symbol name is not null-terminated.");
+            RplSymbol symbol;
+            symbol.table_section = i;
+            symbol.index = n;
+            symbol.name_offset = name_offset;
+            symbol.value = be32(raw.data() + 4);
+            symbol.size = be32(raw.data() + 8);
+            symbol.info = raw[12];
+            symbol.other = raw[13];
+            symbol.section_index = be16(raw.data() + 14);
+            symbol.name.assign(begin, end);
+            table.push_back(symbol);
+            result.info.symbols.push_back(std::move(symbol));
+        }
+    }
+    for (std::uint16_t i = 0; i < shnum; ++i) {
+        const auto& section = result.info.sections[i];
+        if (section.type != kShtRel && section.type != kShtRela) continue;
+        const std::uint32_t expected_entry_size = section.type == kShtRel ? 8u : 12u;
+        if (section.entry_size != expected_entry_size ||
+            section.size % expected_entry_size != 0 ||
+            section.link >= shnum || section.info >= shnum ||
+            (result.info.sections[section.link].type != kShtSymtab &&
+             result.info.sections[section.link].type != 11u))
+            return fail_rpl("Invalid RPL relocation section links or entry size.");
+        const auto& symbol_table = symbols_by_section[section.link];
+        const auto count = section.size / expected_entry_size;
+        for (std::uint32_t n = 0; n < count; ++n) {
+            std::array<std::uint8_t, 12> raw{};
+            in.clear();
+            in.seekg(static_cast<std::streamoff>(section.file_offset + n * expected_entry_size), std::ios::beg);
+            in.read(reinterpret_cast<char*>(raw.data()), static_cast<std::streamsize>(expected_entry_size));
+            if (!in) return fail_rpl("Could not read complete RPL relocation table.");
+            const auto info = be32(raw.data() + 4);
+            const auto symbol_index = info >> 8;
+            if (symbol_index >= symbol_table.size())
+                return fail_rpl("RPL relocation references a symbol outside its symbol table.");
+            RplRelocation relocation;
+            relocation.section_index = i;
+            relocation.target_section = static_cast<std::uint16_t>(section.info);
+            relocation.offset = be32(raw.data());
+            relocation.symbol_index = symbol_index;
+            relocation.type = static_cast<std::uint8_t>(info & 0xFFu);
+            relocation.has_addend = section.type == kShtRela;
+            if (relocation.has_addend)
+                relocation.addend = static_cast<std::int32_t>(be32(raw.data() + 8));
+            result.info.relocations.push_back(relocation);
+        }
     }
     result.valid = true;
     return result;
