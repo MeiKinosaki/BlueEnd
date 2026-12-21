@@ -645,6 +645,21 @@ int main() {
         relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
     assert(relocation_error.find("OSAllocFromSystem") != std::string::npos);
     assert(relocation_buffers == before_missing_import);
+    // Defined global symbols become exports that another RPL module can import.
+    relocation_symbol.section_index = 2;
+    relocation_symbol.value = 0x40;
+    relocation_symbol.info = 0x10; // STB_GLOBAL
+    relocation_module.info.symbols[0] = relocation_symbol;
+    std::unordered_map<std::string, std::uint32_t> exports;
+    assert(blueend::loader::collect_rpl_exports(
+        relocation_module, relocation_addresses, exports, &relocation_error));
+    assert(exports.at("OSAllocFromSystem") == 0x2040u);
+    // Conflicting strong definitions are rejected without modifying the export table.
+    relocation_module.info.symbols[0].value = 0x80;
+    const auto exports_before_conflict = exports;
+    assert(!blueend::loader::collect_rpl_exports(
+        relocation_module, relocation_addresses, exports, &relocation_error));
+    assert(exports == exports_before_conflict);
     // Unsupported relocations fail atomically and leave all target bytes untouched.
     relocation_module.info.relocations[0].type = 250;
     const auto before_unsupported = relocation_buffers;
