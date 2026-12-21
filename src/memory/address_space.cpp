@@ -167,6 +167,29 @@ bool AddressSpace::map_image(loader::RpxImage&& image, std::string* error) {
     }
 }
 
+
+bool AddressSpace::map_image(loader::BudgetedRpxImage&& image, std::string* error) {
+    auto fail = [&](const char* message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (!image.valid())
+        return fail("Cannot map an invalid or unreserved RPX image.");
+
+    try {
+        // Allocate reservation bookkeeping before moving any guest payload.
+        host_reservations_.reserve(host_reservations_.size() + 1);
+        if (!map_image(std::move(image.image), error)) return false;
+        host_reservations_.push_back(std::move(image.reservation));
+        if (error) error->clear();
+        return true;
+    } catch (const std::bad_alloc&) {
+        return fail("Insufficient host memory while retaining RPX budget ownership.");
+    } catch (const std::length_error&) {
+        return fail("RPX reservation table exceeds the host container size limit.");
+    }
+}
+
 const AddressSpace::PageMapping* AddressSpace::find_page_mapping(
     std::uint32_t virtual_address) const {
     const auto page_base = virtual_address & ~(kGuestPageSize - 1u);
@@ -494,6 +517,7 @@ void AddressSpace::clear() {
     invalidate_tlb();
     page_mappings_.clear();
     regions_.clear();
+    host_reservations_.clear();
     mapped_bytes_ = 0;
 }
 }
