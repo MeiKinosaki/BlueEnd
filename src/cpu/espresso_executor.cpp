@@ -70,7 +70,8 @@ StepResult execute_one(EspressoState& state, memory::AddressSpace& memory) noexc
         executed = execute_return_from_interrupt(state, instruction);
         break;
     case 31:
-        executed = execute_compare_xform(state, instruction);
+        executed = execute_load_store_xform(state, memory, instruction);
+        if (!executed) executed = execute_compare_xform(state, instruction);
         if (!executed) executed = execute_integer_xform(state, instruction);
         break;
     case 32: case 34: case 36: case 38: case 40: case 42: case 44:
