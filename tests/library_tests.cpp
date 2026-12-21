@@ -623,6 +623,7 @@ int main() {
     relocation_buffers[1] = {0x48, 0, 0, 1}; // bl with a zero displacement
     relocation_addresses[1] = 0x1000;
     relocation_symbol.value = 0x1100;
+    relocation_module.info.symbols[0] = relocation_symbol;
     assert(blueend::loader::apply_rpl_relocations(
         relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
     assert((relocation_buffers[1] == std::vector<std::uint8_t>{0x48, 0, 1, 1}));
