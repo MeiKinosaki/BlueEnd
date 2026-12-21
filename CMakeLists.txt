@@ -23,3 +23,32 @@ if(WIN32)
 else()
   message(STATUS "Building BlueEnd core and tests only; the native frontend is Windows-only.")
 endif()
+
+
+# Installable core and portable package generation.
+include(GNUInstallDirs)
+install(TARGETS blueend_library
+  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(DIRECTORY src/
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/blueend
+  FILES_MATCHING PATTERN "*.hpp")
+if(TARGET BlueEnd)
+  install(TARGETS BlueEnd RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+set(CPACK_PACKAGE_NAME "BlueEnd")
+set(CPACK_PACKAGE_VENDOR "MeiKinosaki")
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Independent Nintendo Wii U emulator development build")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "BlueEnd")
+if(WIN32)
+  set(CPACK_GENERATOR "ZIP")
+else()
+  set(CPACK_GENERATOR "TGZ;DEB")
+  set(CPACK_DEBIAN_PACKAGE_MAINTAINER "BlueEnd Project")
+  set(CPACK_DEBIAN_PACKAGE_SECTION "games")
+  set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "amd64")
+endif()
+include(CPack)
