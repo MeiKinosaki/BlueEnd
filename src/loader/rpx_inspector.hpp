@@ -26,6 +26,11 @@ struct RpxResult {
     std::string error;
     RpxInfo info;
 };
+struct RplResult {
+    bool valid{false};
+    std::string error;
+    RpxInfo info;
+};
 struct RpxLoadSegment {
     std::uint16_t section_index{};
     std::string name;
@@ -68,6 +73,8 @@ struct BudgetedRpxImage {
     bool valid() const noexcept { return image.valid && reservation.valid(); }
 };
 RpxResult inspect_rpx(const std::filesystem::path& file);
+// Inspects an ELF32 big-endian PowerPC relocatable module; does not relocate or execute it.
+RplResult inspect_rpl(const std::filesystem::path& file);
 RpxLoadPlan build_rpx_load_plan(
     const std::filesystem::path& file,
     std::uint64_t max_memory_bytes = 1024ull * 1024ull * 1024ull);
