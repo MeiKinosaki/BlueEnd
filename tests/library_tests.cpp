@@ -582,7 +582,9 @@ int main() {
     blueend::loader::RplResult relocation_module;
     relocation_module.valid = true;
     relocation_module.info.sections.resize(3);
+    relocation_module.info.sections[2].type = 9; // SHT_REL
     relocation_module.info.sections[2].link = 0; // relocation section links symbol table #0
+    relocation_module.info.sections[2].info = 1; // relocations target section #1
     blueend::loader::RplSymbol relocation_symbol;
     relocation_symbol.table_section = 0;
     relocation_symbol.index = 0;
