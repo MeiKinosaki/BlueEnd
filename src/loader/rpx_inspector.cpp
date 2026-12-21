@@ -287,7 +287,7 @@ bool apply_rpl_relocations(const RplResult& module,
                            const std::vector<std::uint32_t>& section_addresses,
                            std::string* error,
                            const std::unordered_map<std::string, std::uint32_t>& imports) {
-    auto fail_relocation = [error](const char* message) {
+    auto fail_relocation = [error](const std::string& message) {
         if (error) *error = message;
         return false;
     };
