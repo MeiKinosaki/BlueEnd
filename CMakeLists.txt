@@ -14,7 +14,7 @@ if(MSVC)
   endif()
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND
        CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
-  target_compile_options(blueend_library PRIVATE
+  target_compile_options(blueend_library PUBLIC
     -march=x86-64 -mtune=generic -mno-avx -mno-avx2 -mno-fma -mno-avx512f)
 endif()
 
