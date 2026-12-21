@@ -79,8 +79,9 @@ private:
     const PageMapping* find_page_mapping(std::uint32_t virtual_address) const;
     bool translate(std::uint32_t virtual_address, std::uint32_t& physical_address,
                    std::uint8_t& permissions) const;
-    std::vector<Region> regions_;
+    // Declared before regions_ so regions are destroyed before their budget is released.
     std::vector<HostMemoryReservation> host_reservations_;
+    std::vector<Region> regions_;
     std::vector<PageMapping> page_mappings_;
     mutable std::array<TlbEntry, kTlbEntries> tlb_{};
     mutable std::uint64_t tlb_hits_{};
