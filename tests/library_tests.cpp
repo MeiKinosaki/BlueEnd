@@ -626,6 +626,25 @@ int main() {
     assert(blueend::loader::apply_rpl_relocations(
         relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
     assert((relocation_buffers[1] == std::vector<std::uint8_t>{0x48, 0, 1, 1}));
+    // Undefined strong symbols resolve through the supplied Cafe OS/module import table.
+    relocation_module.info.relocations[0].type = 1;
+    relocation_module.info.relocations[0].addend = 0;
+    relocation_symbol.section_index = 0; // SHN_UNDEF
+    relocation_symbol.info = 0x10; // STB_GLOBAL
+    relocation_symbol.name = "OSAllocFromSystem";
+    relocation_module.info.symbols[0] = relocation_symbol;
+    relocation_buffers[1] = {0, 0, 0, 0};
+    const std::unordered_map<std::string, std::uint32_t> imports{
+        {"OSAllocFromSystem", 0x12340000u}};
+    assert(blueend::loader::apply_rpl_relocations(
+        relocation_module, relocation_buffers, relocation_addresses, &relocation_error, imports));
+    assert((relocation_buffers[1] == std::vector<std::uint8_t>{0x12, 0x34, 0, 0}));
+    // Missing strong imports fail without committing any earlier writes.
+    const auto before_missing_import = relocation_buffers;
+    assert(!blueend::loader::apply_rpl_relocations(
+        relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
+    assert(relocation_error.find("OSAllocFromSystem") != std::string::npos);
+    assert(relocation_buffers == before_missing_import);
     // Unsupported relocations fail atomically and leave all target bytes untouched.
     relocation_module.info.relocations[0].type = 250;
     const auto before_unsupported = relocation_buffers;
