@@ -578,6 +578,39 @@ int main() {
     assert(rpl_result.valid);
     assert(rpl_result.info.section_count == 4);
     assert(rpl_result.info.section_names[1] == ".text");
+    // Checked R_PPC_ADDR32 relocation uses the symbol's section base and addend.
+    blueend::loader::RplResult relocation_module;
+    relocation_module.valid = true;
+    relocation_module.info.sections.resize(3);
+    relocation_module.info.sections[2].link = 0; // relocation section links symbol table #0
+    blueend::loader::RplSymbol relocation_symbol;
+    relocation_symbol.table_section = 0;
+    relocation_symbol.index = 0;
+    relocation_symbol.section_index = 2;
+    relocation_symbol.value = 0x20;
+    relocation_module.info.symbols.push_back(relocation_symbol);
+    blueend::loader::RplRelocation relocation;
+    relocation.section_index = 2;
+    relocation.target_section = 1;
+    relocation.symbol_index = 0;
+    relocation.type = 1; // R_PPC_ADDR32
+    relocation.addend = 4;
+    relocation.has_addend = true;
+    relocation_module.info.relocations.push_back(relocation);
+    std::vector<std::vector<std::uint8_t>> relocation_buffers(3);
+    relocation_buffers[1] = {0, 0, 0, 0};
+    std::vector<std::uint32_t> relocation_addresses{0, 0x1000, 0x2000};
+    std::string relocation_error;
+    assert(blueend::loader::apply_rpl_relocations(
+        relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
+    assert(relocation_error.empty());
+    assert((relocation_buffers[1] == std::vector<std::uint8_t>{0, 0, 0x20, 0x24}));
+    // Unsupported relocations fail atomically and leave all target bytes untouched.
+    relocation_module.info.relocations[0].type = 250;
+    const auto before_unsupported = relocation_buffers;
+    assert(!blueend::loader::apply_rpl_relocations(
+        relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
+    assert(!relocation_error.empty() && relocation_buffers == before_unsupported);
     // Malformed relocation metadata must be rejected before any relocation is applied.
     auto bad_relocation_rpl = valid_rpl_bytes;
     const auto null_section = 52u;
