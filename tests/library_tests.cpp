@@ -520,6 +520,22 @@ int main() {
             assert(entry.cover_path == covers / "game-one.jpg");
     }
     assert(found_rpx && found_wud && found_wux && found_folder);
+    // Oversized meta.xml is rejected before its contents are allocated.
+    const auto metadata_path = root / "titles" / "ExtractedTitle" / "meta" / "meta.xml";
+    {
+        std::ofstream oversized(metadata_path, std::ios::binary | std::ios::trunc);
+        oversized.seekp(1024 * 1024);
+        oversized.put('x');
+    }
+    const auto oversized_scan = library.scan();
+    const auto extracted_entry = std::find_if(oversized_scan.begin(), oversized_scan.end(),
+        [](const auto& entry) { return entry.is_directory; });
+    assert(extracted_entry != oversized_scan.end());
+    assert(extracted_entry->display_name == "ExtractedTitle");
+    {
+        std::ofstream metadata(metadata_path, std::ios::binary | std::ios::trunc);
+        metadata << "<menu><title_id>0005000012345678</title_id><longname_en>Test &amp; Demo Game</longname_en></menu>";
+    }
     const auto favorite = root / "game-one.RPX";
     assert(library.set_favorite(favorite, true)); assert(library.is_favorite(favorite));
     assert(library.set_favorite(favorite, true)); assert(library.favorites().size() == 1);
