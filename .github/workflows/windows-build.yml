@@ -26,7 +26,10 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Install staging
         run: cmake --install build --config Release --prefix package-root
-      - name: Create portable package
+      - name: Install NSIS (Windows)
+        if: runner.os == 'Windows'
+        run: choco install nsis --yes --no-progress
+      - name: Create portable and installable packages
         run: cpack --config build/CPackConfig.cmake -B packages
       - name: Upload package
         uses: actions/upload-artifact@v4
