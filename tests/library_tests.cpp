@@ -11,6 +11,7 @@
 #include <cassert>
 #include <filesystem>
 #include <fstream>
+#include <string>
 #include <iomanip>
 #include <algorithm>
 #include <array>
@@ -558,6 +559,14 @@ int main() {
     const auto valid_rpx = root / "valid.rpx";
     const auto valid_bytes = make_minimal_rpx();
     write_bytes(valid_rpx, valid_bytes);
+    // Allocatable .text and .bss sections may not overlap in guest address space.
+    auto overlapping_rpx = valid_bytes;
+    put32(overlapping_rpx, 52 + 2 * 40 + 12, 0x1002);
+    const auto overlapping_path = root / "overlapping.rpx";
+    write_bytes(overlapping_path, overlapping_rpx);
+    const auto overlapping_plan = blueend::loader::build_rpx_load_plan(overlapping_path);
+    assert(!overlapping_plan.valid);
+    assert(overlapping_plan.error.find("overlap") != std::string::npos);
     const auto valid_result = blueend::loader::inspect_rpx(valid_rpx);
     assert(valid_result.valid);
     assert(valid_result.info.entry_point == 0x1000);
