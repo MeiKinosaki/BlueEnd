@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "memory/host_memory_budget.hpp"
 
@@ -105,7 +106,8 @@ RplResult inspect_rpl(const std::filesystem::path& file);
 bool apply_rpl_relocations(const RplResult& module,
                            std::vector<std::vector<std::uint8_t>>& section_data,
                            const std::vector<std::uint32_t>& section_addresses,
-                           std::string* error = nullptr);
+                           std::string* error = nullptr,
+                           const std::unordered_map<std::string, std::uint32_t>& imports = {});
 RpxLoadPlan build_rpx_load_plan(
     const std::filesystem::path& file,
     std::uint64_t max_memory_bytes = 1024ull * 1024ull * 1024ull);
