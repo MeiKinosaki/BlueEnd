@@ -29,6 +29,9 @@ bool execute_compare_xform(EspressoState& state, std::uint32_t instruction) noex
 
 bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
                         std::uint32_t instruction) noexcept;
+// X-form indexed loads/stores: lbzx/lhzx/lhax/lwzx and stbx/sthx/stwx.
+bool execute_load_store_xform(EspressoState& state, memory::AddressSpace& memory,
+                              std::uint32_t instruction) noexcept;
 // Initial XO/X-form integer operations; unsupported encodings return false.
 bool execute_integer_xform(EspressoState& state, std::uint32_t instruction) noexcept;
 
