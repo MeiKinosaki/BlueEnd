@@ -1,6 +1,7 @@
 #include "game_library.hpp"
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <iterator>
