@@ -586,6 +586,17 @@ int main() {
     }
     assert(rpx_host_budget.used_bytes() == 0);
     {
+        blueend::memory::HostMemoryBudget mapped_host_budget(20);
+        auto budgeted = blueend::loader::load_rpx_segments(valid_rpx, mapped_host_budget);
+        assert(budgeted.valid());
+        blueend::memory::AddressSpace budgeted_guest_memory;
+        assert(budgeted_guest_memory.map_image(std::move(budgeted)));
+        assert(budgeted_guest_memory.region_count() == 2);
+        assert(mapped_host_budget.used_bytes() == 20);
+        budgeted_guest_memory.clear();
+        assert(mapped_host_budget.used_bytes() == 0);
+    }
+    {
         blueend::memory::HostMemoryBudget insufficient_budget(19);
         auto rejected = blueend::loader::load_rpx_segments(valid_rpx, insufficient_budget);
         assert(!rejected.valid());
