@@ -4,7 +4,7 @@
 #include <vector>
 
 namespace blueend::library {
-enum class GameFormat { Rpx, Wud, Wux, Unknown };
+enum class GameFormat { Rpx, Rpl, Wud, Wux, Unknown };
 struct GameEntry {
     std::filesystem::path path;
     std::string display_name;
