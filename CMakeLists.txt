@@ -6,6 +6,18 @@ add_library(blueend_library STATIC src/library/game_library.cpp src/loader/rpx_i
 target_include_directories(blueend_library PUBLIC src)
 target_compile_features(blueend_library PUBLIC cxx_std_20)
 
+# Keep x86-64 builds on the baseline ISA: AVX/AVX2 must never be required.
+# MSVC x64 uses its SSE2 baseline unless an /arch:AVX* option is explicitly added.
+if(MSVC)
+  if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(STATUS "BlueEnd x64 ISA: baseline x86-64/SSE2; AVX and AVX2 are not enabled")
+  endif()
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND
+       CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+  target_compile_options(blueend_library PRIVATE
+    -march=x86-64 -mtune=generic -mno-avx -mno-avx2 -mno-fma -mno-avx512f)
+endif()
+
 if(BUILD_TESTING)
   add_executable(BlueEndLibraryTests tests/library_tests.cpp)
   target_link_libraries(BlueEndLibraryTests PRIVATE blueend_library)
