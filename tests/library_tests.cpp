@@ -4,6 +4,7 @@
 #include "library/game_library.hpp"
 #include "loader/rpx_inspector.hpp"
 #include "memory/address_space.hpp"
+#include "memory/host_memory_budget.hpp"
 #include "cpu/espresso_state.hpp"
 #include "cpu/espresso_decoder.hpp"
 #include "cpu/espresso_executor.hpp"
@@ -68,6 +69,26 @@ void write_bytes(const std::filesystem::path& path, const std::vector<std::uint8
 
 
 int main() {
+    // Host-memory accounting is bounded, thread-safe and rejects underflow.
+    blueend::memory::HostMemoryBudget host_budget(1024);
+    assert(host_budget.limit_bytes() == 1024);
+    assert(host_budget.try_reserve(700));
+    assert(host_budget.used_bytes() == 700);
+    assert(host_budget.available_bytes() == 324);
+    assert(host_budget.peak_bytes() == 700);
+    assert(!host_budget.try_reserve(325));
+    assert(host_budget.used_bytes() == 700);
+    assert(!host_budget.release(701));
+    assert(host_budget.used_bytes() == 700);
+    assert(host_budget.release(200));
+    assert(host_budget.used_bytes() == 500);
+    assert(host_budget.try_reserve(500));
+    assert(host_budget.peak_bytes() == 1000);
+    assert(host_budget.release(1000));
+    assert(host_budget.used_bytes() == 0);
+    assert(host_budget.try_reserve(0));
+    assert(host_budget.release(0));
+
     // Signed and unsigned immediate comparisons update the selected CR field.
     blueend::cpu::EspressoState compare_state;
     compare_state.reset(0x2000);
