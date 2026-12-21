@@ -282,6 +282,141 @@ RplResult inspect_rpl(const std::filesystem::path& file) {
     result.valid = true;
     return result;
 }
+bool apply_rpl_relocations(const RplResult& module,
+                           std::vector<std::vector<std::uint8_t>>& section_data,
+                           const std::vector<std::uint32_t>& section_addresses,
+                           std::string* error) {
+    auto fail_relocation = [error](const char* message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (!module.valid) return fail_relocation("Cannot relocate an invalid RPL module.");
+    if (section_data.size() < module.info.sections.size() ||
+        section_addresses.size() < module.info.sections.size())
+        return fail_relocation("RPL section buffers or address table are incomplete.");
+
+    auto patched = section_data; // Commit changes only if every relocation is valid.
+    auto read16 = [](const std::vector<std::uint8_t>& bytes, std::size_t offset) {
+        return static_cast<std::uint16_t>((static_cast<std::uint16_t>(bytes[offset]) << 8) |
+                                          bytes[offset + 1]);
+    };
+    auto read32 = [](const std::vector<std::uint8_t>& bytes, std::size_t offset) {
+        return (static_cast<std::uint32_t>(bytes[offset]) << 24) |
+               (static_cast<std::uint32_t>(bytes[offset + 1]) << 16) |
+               (static_cast<std::uint32_t>(bytes[offset + 2]) << 8) |
+                static_cast<std::uint32_t>(bytes[offset + 3]);
+    };
+    auto write16 = [](std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint16_t value) {
+        bytes[offset] = static_cast<std::uint8_t>(value >> 8);
+        bytes[offset + 1] = static_cast<std::uint8_t>(value);
+    };
+    auto write32 = [](std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
+        bytes[offset] = static_cast<std::uint8_t>(value >> 24);
+        bytes[offset + 1] = static_cast<std::uint8_t>(value >> 16);
+        bytes[offset + 2] = static_cast<std::uint8_t>(value >> 8);
+        bytes[offset + 3] = static_cast<std::uint8_t>(value);
+    };
+
+    for (const auto& relocation : module.info.relocations) {
+        if (relocation.type == 0) continue; // R_PPC_NONE
+        const auto target = relocation.target_section;
+        if (target >= patched.size() || relocation.offset > patched[target].size())
+            return fail_relocation("RPL relocation target section or offset is invalid.");
+        const RplSymbol* symbol = nullptr;
+        for (const auto& candidate : module.info.symbols) {
+            if (candidate.table_section == module.info.sections[relocation.section_index].link &&
+                candidate.index == relocation.symbol_index) {
+                symbol = &candidate;
+                break;
+            }
+        }
+        if (!symbol) return fail_relocation("RPL relocation symbol could not be resolved.");
+        std::uint64_t symbol_value = symbol->value;
+        if (symbol->section_index == 0xFFF1u) { // SHN_ABS
+            // st_value is already absolute.
+        } else if (symbol->section_index == 0 || symbol->section_index >= section_addresses.size()) {
+            return fail_relocation("RPL relocation references an undefined or unsupported symbol section.");
+        } else {
+            symbol_value += section_addresses[symbol->section_index];
+        }
+        if (symbol_value > 0xFFFFFFFFull)
+            return fail_relocation("RPL symbol address exceeds the 32-bit guest address space.");
+
+        auto& bytes = patched[target];
+        const auto offset = static_cast<std::size_t>(relocation.offset);
+        const bool is_rela = relocation.has_addend;
+        std::int64_t addend = relocation.addend;
+        std::size_t width = 4;
+        if (relocation.type == 3 || relocation.type == 4 ||
+            relocation.type == 5 || relocation.type == 6) width = 2;
+        if (width > bytes.size() - offset)
+            return fail_relocation("RPL relocation write exceeds its target section.");
+
+        if (!is_rela) {
+            if (relocation.type == 1 || relocation.type == 26)
+                addend = static_cast<std::int32_t>(read32(bytes, offset));
+            else if (width == 2)
+                addend = static_cast<std::int16_t>(read16(bytes, offset));
+            else if (relocation.type == 10) {
+                const auto instruction = read32(bytes, offset);
+                const auto encoded = instruction & 0x03FFFFFCu;
+                addend = static_cast<std::int32_t>(encoded);
+                if ((encoded & 0x02000000u) != 0) addend -= 0x04000000;
+            }
+        }
+        const std::int64_t place = static_cast<std::int64_t>(section_addresses[target]) +
+                                   static_cast<std::int64_t>(offset);
+        const std::int64_t value = static_cast<std::int64_t>(symbol_value) + addend;
+        switch (relocation.type) {
+        case 1: // R_PPC_ADDR32
+            if (value < 0 || value > 0xFFFFFFFFll)
+                return fail_relocation("R_PPC_ADDR32 value is out of range.");
+            write32(bytes, offset, static_cast<std::uint32_t>(value));
+            break;
+        case 3: // R_PPC_ADDR16
+            if (value < 0 || value > 0xFFFFll)
+                return fail_relocation("R_PPC_ADDR16 value is out of range.");
+            write16(bytes, offset, static_cast<std::uint16_t>(value));
+            break;
+        case 4: // R_PPC_ADDR16_LO
+            write16(bytes, offset, static_cast<std::uint16_t>(value));
+            break;
+        case 5: // R_PPC_ADDR16_HI
+            write16(bytes, offset, static_cast<std::uint16_t>(
+                (static_cast<std::uint64_t>(value) >> 16) & 0xFFFFu));
+            break;
+        case 6: // R_PPC_ADDR16_HA
+            write16(bytes, offset, static_cast<std::uint16_t>(
+                (static_cast<std::uint64_t>(value + 0x8000) >> 16) & 0xFFFFu));
+            break;
+        case 10: { // R_PPC_REL24
+            if (offset > bytes.size() || 4u > bytes.size() - offset)
+                return fail_relocation("R_PPC_REL24 instruction is truncated.");
+            const auto instruction = read32(bytes, offset);
+            const auto displacement = value - place;
+            if ((instruction >> 26) != 18u || (instruction & 2u) != 0 ||
+                (displacement & 3ll) != 0 ||
+                displacement < -0x02000000ll || displacement > 0x01FFFFFCll)
+                return fail_relocation("R_PPC_REL24 instruction or displacement is invalid.");
+            write32(bytes, offset, (instruction & ~0x03FFFFFCu) |
+                    (static_cast<std::uint32_t>(displacement) & 0x03FFFFFCu));
+            break;
+        }
+        case 26: // R_PPC_REL32
+            if (value - place < std::numeric_limits<std::int32_t>::min() ||
+                value - place > std::numeric_limits<std::int32_t>::max())
+                return fail_relocation("R_PPC_REL32 displacement is out of range.");
+            write32(bytes, offset, static_cast<std::uint32_t>(value - place));
+            break;
+        default:
+            return fail_relocation("Unsupported PowerPC RPL relocation type.");
+        }
+    }
+    section_data.swap(patched);
+    if (error) error->clear();
+    return true;
+}
+
 RpxLoadPlan build_rpx_load_plan(const std::filesystem::path& file, std::uint64_t max_memory_bytes) {
     const auto inspected = inspect_rpx(file);
     if (!inspected.valid) return plan_fail(inspected.error.c_str());
