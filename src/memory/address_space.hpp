@@ -1,5 +1,6 @@
 #pragma once
 #include "loader/rpx_inspector.hpp"
+#include "memory/host_memory_budget.hpp"
 #include <array>
 #include <cstdint>
 #include <cstddef>
@@ -39,6 +40,7 @@ public:
         : max_mapped_bytes_(max_mapped_bytes) {}
     bool map_image(const loader::RpxImage& image, std::string* error = nullptr);
     bool map_image(loader::RpxImage&& image, std::string* error = nullptr);
+    bool map_image(loader::BudgetedRpxImage&& image, std::string* error = nullptr);
     bool read(std::uint32_t address, std::span<std::uint8_t> output) const;
     bool write(std::uint32_t address, std::span<const std::uint8_t> input);
     bool map_virtual_page(std::uint32_t virtual_base, std::uint32_t physical_base,
@@ -78,6 +80,7 @@ private:
     bool translate(std::uint32_t virtual_address, std::uint32_t& physical_address,
                    std::uint8_t& permissions) const;
     std::vector<Region> regions_;
+    std::vector<HostMemoryReservation> host_reservations_;
     std::vector<PageMapping> page_mappings_;
     mutable std::array<TlbEntry, kTlbEntries> tlb_{};
     mutable std::uint64_t tlb_hits_{};
