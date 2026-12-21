@@ -669,6 +669,34 @@ int main() {
     assert(!blueend::loader::collect_rpl_exports(
         relocation_module, relocation_addresses, exports, &relocation_error));
     assert(exports == exports_before_conflict);
+    // R_PPC_REL32 writes a signed displacement from the relocation place.
+    relocation_module.info.relocations[0].type = 26;
+    relocation_symbol.section_index = 0xFFF1u; // SHN_ABS
+    relocation_symbol.value = 0x1100u;
+    relocation_symbol.info = 0x10; // STB_GLOBAL
+    relocation_module.info.symbols[0] = relocation_symbol;
+    relocation_module.info.relocations[0].addend = 4;
+    relocation_buffers[1] = {0, 0, 0, 0};
+    assert(blueend::loader::apply_rpl_relocations(
+        relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
+    assert((relocation_buffers[1] == std::vector<std::uint8_t>{0, 0, 1, 4}));
+    relocation_symbol.value = 0x0F00u;
+    relocation_module.info.symbols[0] = relocation_symbol;
+    relocation_module.info.relocations[0].addend = 0;
+    relocation_buffers[1] = {0, 0, 0, 0};
+    assert(blueend::loader::apply_rpl_relocations(
+        relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
+    assert((relocation_buffers[1] == std::vector<std::uint8_t>{0xFF, 0xFF, 0xFF, 0}));
+    // An unresolved weak import is defined as zero instead of aborting the link.
+    relocation_module.info.relocations[0].type = 1; // R_PPC_ADDR32
+    relocation_symbol.section_index = 0; // SHN_UNDEF
+    relocation_symbol.info = 0x20; // STB_WEAK
+    relocation_symbol.name = "OptionalWeakHook";
+    relocation_module.info.symbols[0] = relocation_symbol;
+    relocation_buffers[1] = {0xAA, 0xBB, 0xCC, 0xDD};
+    assert(blueend::loader::apply_rpl_relocations(
+        relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
+    assert((relocation_buffers[1] == std::vector<std::uint8_t>{0, 0, 0, 0}));
     // Unsupported relocations fail atomically and leave all target bytes untouched.
     relocation_module.info.relocations[0].type = 250;
     const auto before_unsupported = relocation_buffers;
