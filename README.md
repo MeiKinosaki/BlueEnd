@@ -1,6 +1,7 @@
 # BlueEnd
 
 ## Latest validated milestone
+- **v0.0.35b:** Added host-memory budget reservations to RPX loading and retained the reservation for the lifetime of RPX segments mapped into guest address space. Failed reservations reject loading before materialization; clearing the address space releases the reservation after mapped buffers are cleared. Regression tests cover successful reservation, insufficient budget, lifetime retention and release. Windows and Linux CI builds/tests passed.
 - **v0.0.34b:** Expanded Espresso integer execution with addc/subfc/adde/subfe/addze/subfze/neg, additional logical operations, sign extension, and rotate-and-mask instructions (rlwimi/rlwinm/rlwnm). Regression tests cover carry, logical results, rotate masks and instruction dispatch. Windows x64 build and tests passed.
 - **v0.0.33b:** Espresso now classifies misaligned data loads/stores as Alignment exceptions, records the effective address in DAR, and clears per-instruction fault diagnostics before each new instruction to avoid stale causes. Virtual instruction-fetch address overflow also has its own fault category. Windows x64 build and tests passed.
 - **v0.0.32b:** Virtual data reads/writes now return specific causes (unmapped page, permission denied, missing physical backing, address overflow). Espresso records the cause separately in a diagnostic memory-fault field and DAR; tests cover unmapped loads, read-only stores and overflow. Windows x64 build and tests passed.
