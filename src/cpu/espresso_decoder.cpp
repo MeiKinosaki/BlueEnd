@@ -239,6 +239,76 @@ bool execute_load_store(EspressoState& state, memory::AddressSpace& memory,
 }
 
 
+bool execute_load_store_xform(EspressoState& state, memory::AddressSpace& memory,
+                              std::uint32_t instruction) noexcept {
+    if ((instruction >> 26) != 31u) return false;
+    const auto xo = (instruction >> 1) & 0x3FFu;
+    enum class Kind { Load, Store };
+    Kind kind{};
+    std::size_t width{};
+    bool sign_extend = false;
+    switch (xo) {
+    case 23: kind = Kind::Load; width = 4; break; // lwzx
+    case 87: kind = Kind::Load; width = 1; break; // lbzx
+    case 279: kind = Kind::Load; width = 2; break; // lhzx
+    case 343: kind = Kind::Load; width = 2; sign_extend = true; break; // lhax
+    case 151: kind = Kind::Store; width = 4; break; // stwx
+    case 215: kind = Kind::Store; width = 1; break; // stbx
+    case 407: kind = Kind::Store; width = 2; break; // sthx
+    default: return false;
+    }
+
+    const auto reg = static_cast<unsigned>((instruction >> 21) & 0x1Fu);
+    const auto ra = static_cast<unsigned>((instruction >> 16) & 0x1Fu);
+    const auto rb = static_cast<unsigned>((instruction >> 11) & 0x1Fu);
+    const auto base = ra == 0u ? 0u : state.gpr[ra];
+    const auto address = base + state.gpr[rb];
+
+    if ((width == 2u && (address & 1u)) || (width == 4u && (address & 3u))) {
+        state.dar = address;
+        state.memory_fault = MemoryFault::Alignment;
+        return false;
+    }
+
+    std::array<std::uint8_t, 4> bytes{};
+    if (kind == Kind::Load) {
+        const auto output = std::span<std::uint8_t>(bytes.data(), width);
+        memory::VirtualAccessFault fault{};
+        const bool ok = state.virtual_memory_enabled
+            ? memory.read_virtual_checked(address, output, &fault)
+            : memory.read(address, output);
+        if (!ok) {
+            if (state.virtual_memory_enabled) {
+                state.dar = address;
+                state.memory_fault = static_cast<MemoryFault>(fault);
+            }
+            return false;
+        }
+        std::uint32_t value = 0;
+        for (std::size_t i = 0; i < width; ++i)
+            value = (value << 8u) | bytes[i];
+        if (sign_extend && (value & 0x8000u) != 0u) value |= 0xFFFF0000u;
+        state.gpr[reg] = value;
+    } else {
+        const auto value = state.gpr[reg];
+        for (std::size_t i = 0; i < width; ++i)
+            bytes[i] = static_cast<std::uint8_t>(value >> ((width - 1u - i) * 8u));
+        const auto input = std::span<const std::uint8_t>(bytes.data(), width);
+        memory::VirtualAccessFault fault{};
+        const bool ok = state.virtual_memory_enabled
+            ? memory.write_virtual_checked(address, input, &fault)
+            : memory.write(address, input);
+        if (!ok) {
+            if (state.virtual_memory_enabled) {
+                state.dar = address;
+                state.memory_fault = static_cast<MemoryFault>(fault);
+            }
+            return false;
+        }
+    }
+    state.pc += 4u;
+    return true;
+}
 
 namespace {
 std::int32_t sign_extend_branch(std::uint32_t value, unsigned bits) noexcept {
