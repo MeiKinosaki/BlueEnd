@@ -321,6 +321,13 @@ bool apply_rpl_relocations(const RplResult& module,
         if (relocation.type == 0) continue; // R_PPC_NONE
         if (relocation.section_index >= module.info.sections.size())
             return fail_relocation("RPL relocation section index is invalid.");
+        const auto& relocation_section = module.info.sections[relocation.section_index];
+        if (relocation_section.type != kShtRel && relocation_section.type != kShtRela)
+            return fail_relocation("RPL relocation metadata does not reference a REL/RELA section.");
+        if (relocation.target_section >= module.info.sections.size() ||
+            relocation_section.info != relocation.target_section ||
+            relocation_section.link >= module.info.sections.size())
+            return fail_relocation("RPL relocation target or symbol-table link is invalid.");
         const auto target = relocation.target_section;
         if (target >= patched.size() || relocation.offset > patched[target].size())
             return fail_relocation("RPL relocation target section or offset is invalid.");
@@ -333,6 +340,9 @@ bool apply_rpl_relocations(const RplResult& module,
             }
         }
         if (!symbol) return fail_relocation("RPL relocation symbol could not be resolved.");
+        if (symbol->section_index != 0 && symbol->section_index != 0xFFF1u &&
+            symbol->section_index >= module.info.sections.size())
+            return fail_relocation("RPL symbol section index is invalid or unsupported.");
         std::uint64_t symbol_value = symbol->value;
         if (symbol->section_index == 0xFFF1u) { // SHN_ABS
             // st_value is already absolute.
