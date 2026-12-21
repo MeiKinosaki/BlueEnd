@@ -52,10 +52,16 @@ Metadata read_metadata(const std::filesystem::path& title_dir) {
     const auto metadata = title_dir / "meta" / "meta.xml";
     std::error_code ec;
     if (!std::filesystem::is_regular_file(metadata, ec) || ec) return result;
+    constexpr std::uintmax_t kMaxMetadataBytes = 1024u * 1024u;
+    const auto metadata_size = std::filesystem::file_size(metadata, ec);
+    if (ec || metadata_size > kMaxMetadataBytes) return result;
     std::ifstream in(metadata, std::ios::binary);
     if (!in) return result;
-    std::string xml((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (xml.size() > 1024 * 1024) return result;
+    std::string xml(static_cast<std::size_t>(metadata_size), char{});
+    if (!xml.empty()) {
+        in.read(xml.data(), static_cast<std::streamsize>(xml.size()));
+        if (!in || static_cast<std::size_t>(in.gcount()) != xml.size()) return result;
+    }
     for (const char* tag : {"longname_en", "shortname_en", "longname", "shortname"}) {
         result.name = read_tag(xml, tag);
         if (!result.name.empty()) break;
