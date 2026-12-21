@@ -199,6 +199,23 @@ int main() {
     std::array<std::uint8_t, 4> stored_word{};
     assert(data_memory.read(0x3008, stored_word));
     assert((stored_word == std::array<std::uint8_t, 4>{0x80, 0x01, 0xFF, 0xFE}));
+    // Indexed X-form memory instructions use RA + RB and preserve big-endian data.
+    ls_state.gpr[10] = 0u;
+    assert(blueend::cpu::execute_load_store_xform(
+        ls_state, data_memory, (31u << 26) | (9u << 21) | (3u << 16) | (10u << 11) | (23u << 1))); // lwzx
+    assert(ls_state.gpr[9] == 0x8001FFFEu);
+    assert(blueend::cpu::execute_load_store_xform(
+        ls_state, data_memory, (31u << 26) | (11u << 21) | (3u << 16) | (10u << 11) | (87u << 1))); // lbzx
+    assert(ls_state.gpr[11] == 0x80u);
+    ls_state.gpr[12] = 0xA1B2C3D4u;
+    assert(blueend::cpu::execute_load_store_xform(
+        ls_state, data_memory, (31u << 26) | (12u << 21) | (3u << 16) | (10u << 11) | (151u << 1))); // stwx
+    assert(data_memory.read(0x3000, stored_word));
+    assert((stored_word == std::array<std::uint8_t, 4>{0xA1, 0xB2, 0xC3, 0xD4}));
+    const auto indexed_pc = ls_state.pc;
+    assert(!blueend::cpu::execute_load_store_xform(ls_state, data_memory, 0x7C000000u));
+    assert(ls_state.pc == indexed_pc);
+
     // Misaligned lwz must not change PC or destination.
     const auto ls_pc = ls_state.pc;
     ls_state.gpr[8] = 0xCAFEBABEu;
