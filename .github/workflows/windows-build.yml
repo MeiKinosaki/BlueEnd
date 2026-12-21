@@ -1,4 +1,4 @@
-name: Windows build
+name: Cross-platform build and packages
 on:
   push:
     branches: [main]
@@ -6,13 +6,31 @@ on:
     branches: [main]
   workflow_dispatch:
 jobs:
-  build:
-    runs-on: windows-latest
+  build-package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+          - os: ubuntu-latest
+            name: linux-x64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build -A x64 -DBUILD_TESTING=ON
+        run: cmake -S . -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
       - name: Build
-        run: cmake --build build --config Release
+        run: cmake --build build --config Release --parallel 2
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Install staging
+        run: cmake --install build --config Release --prefix package-root
+      - name: Create portable package
+        run: cpack --config build/CPackConfig.cmake -B packages
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlueEnd-${{ matrix.name }}
+          path: packages/*
+          if-no-files-found: error
