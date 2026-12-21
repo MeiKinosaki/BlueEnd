@@ -203,4 +203,29 @@ RpxImage load_rpx_segments(const std::filesystem::path& file, std::uint64_t max_
     image.valid = true;
     return image;
 }
+BudgetedRpxImage load_rpx_segments(
+    const std::filesystem::path& file,
+    blueend::memory::HostMemoryBudget& host_budget,
+    std::uint64_t max_memory_bytes) {
+    BudgetedRpxImage result;
+    const auto plan = build_rpx_load_plan(file, max_memory_bytes);
+    if (!plan.valid) {
+        result.image.error = plan.error;
+        return result;
+    }
+
+    // Reserve before allocating any segment payloads. The reservation remains
+    // owned by the returned object for as long as its RPX buffers are retained.
+    result.reservation = blueend::memory::HostMemoryReservation(
+        host_budget, plan.total_memory_size);
+    if (!result.reservation.valid()) {
+        result.image.error = "RPX image exceeds the available host-memory budget.";
+        return result;
+    }
+
+    result.image = load_rpx_segments(file, max_memory_bytes);
+    if (!result.image.valid) result.reservation.reset();
+    return result;
+}
+
 }
