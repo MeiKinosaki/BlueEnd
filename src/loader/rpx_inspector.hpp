@@ -103,6 +103,11 @@ RpxResult inspect_rpx(const std::filesystem::path& file);
 RplResult inspect_rpl(const std::filesystem::path& file);
 // Applies a deliberately limited, checked subset of PowerPC ELF relocations.
 // section_data and section_addresses are indexed by ELF section index.
+// Collects defined global/weak symbols into an export table for cross-module linking.
+bool collect_rpl_exports(const RplResult& module,
+                         const std::vector<std::uint32_t>& section_addresses,
+                         std::unordered_map<std::string, std::uint32_t>& exports,
+                         std::string* error = nullptr);
 bool apply_rpl_relocations(const RplResult& module,
                            std::vector<std::vector<std::uint8_t>>& section_data,
                            const std::vector<std::uint32_t>& section_addresses,
