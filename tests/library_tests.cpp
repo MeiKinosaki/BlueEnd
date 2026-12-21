@@ -495,6 +495,7 @@ int main() {
     std::ofstream(root / "game-one.RPX").put('x');
     std::ofstream(root / "game-two.wud").put('x');
     std::ofstream(root / "game-three.WUX").put('x');
+    std::ofstream(root / "module-one.RPL").put('x');
     std::ofstream(root / "notes.txt").put('x');
     fs::create_directories(covers);
     std::ofstream(covers / "0005000012345678.png").put('x');
@@ -505,10 +506,11 @@ int main() {
     library.set_cover_directory(covers);
     assert(library.directories().size() == 1);
     const auto entries = library.scan();
-    assert(entries.size() == 4);
-    bool found_rpx = false, found_wud = false, found_wux = false, found_folder = false;
+    assert(entries.size() == 5);
+    bool found_rpx = false, found_rpl = false, found_wud = false, found_wux = false, found_folder = false;
     for (const auto& entry : entries) {
         found_rpx |= entry.format == GameFormat::Rpx && !entry.is_directory;
+        found_rpl |= entry.format == GameFormat::Rpl && !entry.is_directory;
         found_wud |= entry.format == GameFormat::Wud;
         found_wux |= entry.format == GameFormat::Wux;
         if (entry.is_directory) {
@@ -520,7 +522,7 @@ int main() {
         if (entry.path.filename() == "game-one.RPX")
             assert(entry.cover_path == covers / "game-one.jpg");
     }
-    assert(found_rpx && found_wud && found_wux && found_folder);
+    assert(found_rpx && found_rpl && found_wud && found_wux && found_folder);
     // Oversized meta.xml is rejected before its contents are allocated.
     const auto metadata_path = root / "titles" / "ExtractedTitle" / "meta" / "meta.xml";
     {
