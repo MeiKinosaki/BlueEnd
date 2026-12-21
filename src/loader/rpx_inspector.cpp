@@ -282,6 +282,54 @@ RplResult inspect_rpl(const std::filesystem::path& file) {
     result.valid = true;
     return result;
 }
+bool collect_rpl_exports(const RplResult& module,
+                         const std::vector<std::uint32_t>& section_addresses,
+                         std::unordered_map<std::string, std::uint32_t>& exports,
+                         std::string* error) {
+    auto fail_exports = [error](const std::string& message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (!module.valid) return fail_exports("Cannot collect exports from an invalid RPL module.");
+    if (section_addresses.size() < module.info.sections.size())
+        return fail_exports("RPL section address table is incomplete.");
+    auto updated = exports;
+    std::unordered_map<std::string, std::uint8_t> bindings;
+    for (const auto& existing : updated) bindings.emplace(existing.first, 1u);
+    for (const auto& symbol : module.info.symbols) {
+        const auto binding = static_cast<std::uint8_t>(symbol.info >> 4);
+        if (binding != 1u && binding != 2u) continue; // STB_GLOBAL / STB_WEAK
+        if (symbol.name.empty() || symbol.section_index == 0) continue; // undefined/import
+        std::uint64_t address = symbol.value;
+        if (symbol.section_index == 0xFFF1u) {
+            // SHN_ABS: symbol value is already an absolute guest address.
+        } else if (symbol.section_index < module.info.sections.size()) {
+            address += section_addresses[symbol.section_index];
+        } else {
+            return fail_exports("RPL export references an unsupported section: " + symbol.name);
+        }
+        if (address > 0xFFFFFFFFull)
+            return fail_exports("RPL export exceeds the 32-bit guest address space: " + symbol.name);
+        const auto found = updated.find(symbol.name);
+        if (found == updated.end()) {
+            updated.emplace(symbol.name, static_cast<std::uint32_t>(address));
+            bindings[symbol.name] = binding;
+        } else {
+            const auto previous_binding = bindings[symbol.name];
+            if (previous_binding == 1u && binding == 1u &&
+                found->second != static_cast<std::uint32_t>(address))
+                return fail_exports("Conflicting strong RPL exports: " + symbol.name);
+            if (previous_binding == 2u && binding == 1u) {
+                found->second = static_cast<std::uint32_t>(address);
+                bindings[symbol.name] = 1u;
+            }
+        }
+    }
+    exports.swap(updated);
+    if (error) error->clear();
+    return true;
+}
+
 bool apply_rpl_relocations(const RplResult& module,
                            std::vector<std::vector<std::uint8_t>>& section_data,
                            const std::vector<std::uint32_t>& section_addresses,
