@@ -319,6 +319,8 @@ bool apply_rpl_relocations(const RplResult& module,
 
     for (const auto& relocation : module.info.relocations) {
         if (relocation.type == 0) continue; // R_PPC_NONE
+        if (relocation.section_index >= module.info.sections.size())
+            return fail_relocation("RPL relocation section index is invalid.");
         const auto target = relocation.target_section;
         if (target >= patched.size() || relocation.offset > patched[target].size())
             return fail_relocation("RPL relocation target section or offset is invalid.");
