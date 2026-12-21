@@ -97,3 +97,8 @@ GitHub Actions builds and tests Windows x64 and Linux x64, then creates:
 - **Linux x64 DEB:** installable core-library development package.
 
 The Windows package does not require AVX or AVX2. The Linux package currently has no GUI because the only implemented frontend is Win32. These packages do not mean that commercial Wii U games can boot yet.
+
+
+## Host memory budget groundwork
+
+A separate thread-safe `HostMemoryBudget` counter now supports bounded reservations for emulator-owned host allocations. It tracks current usage, available budget and peak usage, rejects reservations that exceed the configured limit, and rejects release operations that would underflow accounting. Unit tests cover limit enforcement, recovery after release, peak tracking and zero-byte operations. This is an accounting primitive only: existing subsystems have not yet been migrated to reserve/release through it, so it does not currently cap the entire process working set or guarantee recovery from system-wide out-of-memory conditions.
