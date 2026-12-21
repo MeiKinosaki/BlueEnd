@@ -578,6 +578,20 @@ int main() {
     assert(rpl_result.valid);
     assert(rpl_result.info.section_count == 4);
     assert(rpl_result.info.section_names[1] == ".text");
+    // Malformed relocation metadata must be rejected before any relocation is applied.
+    auto bad_relocation_rpl = valid_rpl_bytes;
+    const auto null_section = 52u;
+    const auto bad_reloc_offset = static_cast<std::uint32_t>(bad_relocation_rpl.size());
+    bad_relocation_rpl.resize(bad_relocation_rpl.size() + 8u, 0);
+    put32(bad_relocation_rpl, null_section + 4, 9u); // SHT_REL
+    put32(bad_relocation_rpl, null_section + 16, bad_reloc_offset);
+    put32(bad_relocation_rpl, null_section + 20, 8u);
+    put32(bad_relocation_rpl, null_section + 24, 99u); // Invalid symbol-table link
+    put32(bad_relocation_rpl, null_section + 28, 1u);
+    put32(bad_relocation_rpl, null_section + 36, 8u);
+    const auto bad_relocation_path = root / "bad-relocation.rpl";
+    write_bytes(bad_relocation_path, bad_relocation_rpl);
+    assert(!blueend::loader::inspect_rpl(bad_relocation_path).valid);
     auto invalid_rpl_bytes = valid_rpl_bytes;
     put16(invalid_rpl_bytes, 18, 3); // Wrong machine.
     const auto invalid_rpl = root / "invalid-module.rpl";
