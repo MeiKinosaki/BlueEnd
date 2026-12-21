@@ -569,6 +569,20 @@ int main() {
     const auto overlapping_plan = blueend::loader::build_rpx_load_plan(overlapping_path);
     assert(!overlapping_plan.valid);
     assert(overlapping_plan.error.find("overlap") != std::string::npos);
+    auto valid_rpl_bytes = valid_bytes;
+    put16(valid_rpl_bytes, 16, 1); // ELF ET_REL: relocatable PowerPC module.
+    put32(valid_rpl_bytes, 24, 0); // Relocatable modules have no executable entry point.
+    const auto valid_rpl = root / "module.rpl";
+    write_bytes(valid_rpl, valid_rpl_bytes);
+    const auto rpl_result = blueend::loader::inspect_rpl(valid_rpl);
+    assert(rpl_result.valid);
+    assert(rpl_result.info.section_count == 4);
+    assert(rpl_result.info.section_names[1] == ".text");
+    auto invalid_rpl_bytes = valid_rpl_bytes;
+    put16(invalid_rpl_bytes, 18, 3); // Wrong machine.
+    const auto invalid_rpl = root / "invalid-module.rpl";
+    write_bytes(invalid_rpl, invalid_rpl_bytes);
+    assert(!blueend::loader::inspect_rpl(invalid_rpl).valid);
     const auto valid_result = blueend::loader::inspect_rpx(valid_rpx);
     assert(valid_result.valid);
     assert(valid_result.info.entry_point == 0x1000);
