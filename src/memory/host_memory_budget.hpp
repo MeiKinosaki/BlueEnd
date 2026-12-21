@@ -2,7 +2,6 @@
 
 #include <atomic>
 #include <cstdint>
-#include <limits>
 
 namespace blueend::memory {
 
@@ -65,6 +64,58 @@ private:
     const std::uint64_t limit_bytes_;
     std::atomic<std::uint64_t> used_bytes_{0};
     std::atomic<std::uint64_t> peak_bytes_{0};
+};
+
+// RAII reservation for buffers/caches: releases the budget automatically.
+class HostMemoryReservation {
+public:
+    HostMemoryReservation() noexcept = default;
+    HostMemoryReservation(HostMemoryBudget& budget, std::uint64_t bytes) noexcept
+        : budget_(&budget), bytes_(bytes), reserved_(budget.try_reserve(bytes)) {
+        if (!reserved_) {
+            budget_ = nullptr;
+            bytes_ = 0;
+        }
+    }
+
+    ~HostMemoryReservation() { reset(); }
+
+    HostMemoryReservation(const HostMemoryReservation&) = delete;
+    HostMemoryReservation& operator=(const HostMemoryReservation&) = delete;
+
+    HostMemoryReservation(HostMemoryReservation&& other) noexcept
+        : budget_(other.budget_), bytes_(other.bytes_), reserved_(other.reserved_) {
+        other.budget_ = nullptr;
+        other.bytes_ = 0;
+        other.reserved_ = false;
+    }
+
+    HostMemoryReservation& operator=(HostMemoryReservation&& other) noexcept {
+        if (this == &other) return *this;
+        reset();
+        budget_ = other.budget_;
+        bytes_ = other.bytes_;
+        reserved_ = other.reserved_;
+        other.budget_ = nullptr;
+        other.bytes_ = 0;
+        other.reserved_ = false;
+        return *this;
+    }
+
+    bool valid() const noexcept { return reserved_; }
+    std::uint64_t size_bytes() const noexcept { return reserved_ ? bytes_ : 0; }
+
+    void reset() noexcept {
+        if (reserved_ && budget_) budget_->release(bytes_);
+        budget_ = nullptr;
+        bytes_ = 0;
+        reserved_ = false;
+    }
+
+private:
+    HostMemoryBudget* budget_{};
+    std::uint64_t bytes_{};
+    bool reserved_{};
 };
 
 } // namespace blueend::memory
