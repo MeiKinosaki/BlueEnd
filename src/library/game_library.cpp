@@ -82,6 +82,7 @@ bool looks_like_extracted_title(const std::filesystem::path& path, std::error_co
 GameFormat detect_format(const std::filesystem::path& path) {
     const auto ext = lower_ascii(path.extension().string());
     if (ext == ".rpx") return GameFormat::Rpx;
+    if (ext == ".rpl") return GameFormat::Rpl;
     if (ext == ".wud") return GameFormat::Wud;
     if (ext == ".wux") return GameFormat::Wux;
     return GameFormat::Unknown;
@@ -217,6 +218,7 @@ bool GameLibrary::load_config(const std::filesystem::path& file) {
 const char* format_name(GameFormat format) noexcept {
     switch (format) {
     case GameFormat::Rpx: return "RPX / extracted title candidate";
+    case GameFormat::Rpl: return "RPL module (recognized; loading pending)";
     case GameFormat::Wud: return "WUD";
     case GameFormat::Wux: return "WUX";
     default: return "Unknown";
