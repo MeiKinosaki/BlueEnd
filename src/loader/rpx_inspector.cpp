@@ -285,7 +285,8 @@ RplResult inspect_rpl(const std::filesystem::path& file) {
 bool apply_rpl_relocations(const RplResult& module,
                            std::vector<std::vector<std::uint8_t>>& section_data,
                            const std::vector<std::uint32_t>& section_addresses,
-                           std::string* error) {
+                           std::string* error,
+                           const std::unordered_map<std::string, std::uint32_t>& imports) {
     auto fail_relocation = [error](const char* message) {
         if (error) *error = message;
         return false;
@@ -346,8 +347,17 @@ bool apply_rpl_relocations(const RplResult& module,
         std::uint64_t symbol_value = symbol->value;
         if (symbol->section_index == 0xFFF1u) { // SHN_ABS
             // st_value is already absolute.
-        } else if (symbol->section_index == 0 || symbol->section_index >= section_addresses.size()) {
-            return fail_relocation("RPL relocation references an undefined or unsupported symbol section.");
+        } else if (symbol->section_index == 0) { // SHN_UNDEF: resolve module import by exact symbol name.
+            const auto imported = imports.find(symbol->name);
+            if (imported != imports.end()) {
+                symbol_value = imported->second;
+            } else if ((symbol->info >> 4) == 2u) { // STB_WEAK may remain unresolved as zero.
+                symbol_value = 0;
+            } else {
+                return fail_relocation("Unresolved strong RPL import: " + symbol->name);
+            }
+        } else if (symbol->section_index >= module.info.sections.size()) {
+            return fail_relocation("RPL relocation references an unsupported symbol section.");
         } else {
             symbol_value += section_addresses[symbol->section_index];
         }
