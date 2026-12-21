@@ -14,12 +14,37 @@ struct RpxSection {
     std::uint32_t file_offset{};
     std::uint32_t size{};
     std::uint32_t alignment{};
+    std::uint32_t link{};
+    std::uint32_t info{};
+    std::uint32_t entry_size{};
+};
+struct RplSymbol {
+    std::uint16_t table_section{};
+    std::uint32_t index{};
+    std::uint32_t name_offset{};
+    std::uint8_t info{};
+    std::uint8_t other{};
+    std::uint16_t section_index{};
+    std::uint32_t value{};
+    std::uint32_t size{};
+    std::string name;
+};
+struct RplRelocation {
+    std::uint16_t section_index{};
+    std::uint16_t target_section{};
+    std::uint32_t offset{};
+    std::uint32_t symbol_index{};
+    std::uint8_t type{};
+    std::int32_t addend{};
+    bool has_addend{};
 };
 struct RpxInfo {
     std::uint32_t entry_point{};
     std::uint16_t section_count{};
     std::vector<std::string> section_names;
     std::vector<RpxSection> sections;
+    std::vector<RplSymbol> symbols;
+    std::vector<RplRelocation> relocations;
 };
 struct RpxResult {
     bool valid{false};
