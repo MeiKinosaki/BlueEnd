@@ -98,8 +98,14 @@ struct BudgetedRpxImage {
     bool valid() const noexcept { return image.valid && reservation.valid(); }
 };
 RpxResult inspect_rpx(const std::filesystem::path& file);
-// Inspects an ELF32 big-endian PowerPC relocatable module; does not relocate or execute it.
+// Inspects ELF32 big-endian PowerPC metadata; does not load or execute the module.
 RplResult inspect_rpl(const std::filesystem::path& file);
+// Applies a deliberately limited, checked subset of PowerPC ELF relocations.
+// section_data and section_addresses are indexed by ELF section index.
+bool apply_rpl_relocations(const RplResult& module,
+                           std::vector<std::vector<std::uint8_t>>& section_data,
+                           const std::vector<std::uint32_t>& section_addresses,
+                           std::string* error = nullptr);
 RpxLoadPlan build_rpx_load_plan(
     const std::filesystem::path& file,
     std::uint64_t max_memory_bytes = 1024ull * 1024ull * 1024ull);
