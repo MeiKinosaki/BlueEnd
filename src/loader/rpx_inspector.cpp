@@ -117,6 +117,7 @@ RpxLoadPlan build_rpx_load_plan(const std::filesystem::path& file, std::uint64_t
     RpxLoadPlan plan;
     plan.entry_point = inspected.info.entry_point;
     bool entry_is_executable = false;
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> load_ranges;
     for (std::size_t i = 0; i < inspected.info.sections.size(); ++i) {
         const auto& section = inspected.info.sections[i];
         if ((section.flags & kShfAlloc) == 0 || section.size == 0) continue;
@@ -142,6 +143,12 @@ RpxLoadPlan build_rpx_load_plan(const std::filesystem::path& file, std::uint64_t
             section.file_offset, no_bits ? 0u : section.size, section.size,
             section.flags, section.alignment, no_bits
         });
+        load_ranges.emplace_back(section.address, end);
+    }
+    std::sort(load_ranges.begin(), load_ranges.end());
+    for (std::size_t i = 1; i < load_ranges.size(); ++i) {
+        if (load_ranges[i].first < load_ranges[i - 1].second)
+            return plan_fail("Allocatable RPX sections overlap in guest memory.");
     }
     if (plan.segments.empty()) return plan_fail("RPX contains no non-empty allocatable sections.");
     if (!entry_is_executable)
