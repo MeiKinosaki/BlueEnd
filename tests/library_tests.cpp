@@ -627,6 +627,14 @@ int main() {
     assert(blueend::loader::apply_rpl_relocations(
         relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
     assert((relocation_buffers[1] == std::vector<std::uint8_t>{0x48, 0, 1, 1}));
+    // R_PPC_REL14 patches conditional branch displacement and preserves control bits.
+    relocation_module.info.relocations[0].type = 11;
+    relocation_symbol.value = 0x1100;
+    relocation_module.info.symbols[0] = relocation_symbol;
+    relocation_buffers[1] = {0x41, 0x80, 0, 1}; // conditional branch, LK=1
+    assert(blueend::loader::apply_rpl_relocations(
+        relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
+    assert((relocation_buffers[1] == std::vector<std::uint8_t>{0x41, 0x80, 1, 1}));
     // Undefined strong symbols resolve through the supplied Cafe OS/module import table.
     relocation_module.info.relocations[0].type = 1;
     relocation_module.info.relocations[0].addend = 0;
