@@ -57,6 +57,11 @@ struct RplResult {
     std::string error;
     RpxInfo info;
 };
+struct RplModuleLinkUnit {
+    RplResult module;
+    std::vector<std::vector<std::uint8_t>> section_data;
+    std::vector<std::uint32_t> section_addresses;
+};
 struct RpxLoadSegment {
     std::uint16_t section_index{};
     std::string name;
@@ -108,6 +113,12 @@ bool collect_rpl_exports(const RplResult& module,
                          const std::vector<std::uint32_t>& section_addresses,
                          std::unordered_map<std::string, std::uint32_t>& exports,
                          std::string* error = nullptr);
+// Applies relocations to a group of modules as one transaction. If any module
+// fails, none of the caller-owned section buffers are modified.
+bool link_rpl_module_group(
+    std::vector<RplModuleLinkUnit>& modules,
+    const std::unordered_map<std::string, std::uint32_t>& imports = {},
+    std::string* error = nullptr);
 bool apply_rpl_relocations(const RplResult& module,
                            std::vector<std::vector<std::uint8_t>>& section_data,
                            const std::vector<std::uint32_t>& section_addresses,
