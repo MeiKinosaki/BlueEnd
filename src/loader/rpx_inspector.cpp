@@ -503,6 +503,38 @@ bool apply_rpl_relocations(const RplResult& module,
     return true;
 }
 
+bool link_rpl_module_group(
+    std::vector<RplModuleLinkUnit>& modules,
+    const std::unordered_map<std::string, std::uint32_t>& imports,
+    std::string* error) {
+    auto fail_group = [error](const std::string& message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (modules.empty()) return fail_group("RPL module group is empty.");
+
+    // Work on private copies so a failure in a later module cannot leave
+    // earlier modules partially relocated.
+    std::vector<std::vector<std::vector<std::uint8_t>>> staged;
+    staged.reserve(modules.size());
+    for (const auto& unit : modules) staged.push_back(unit.section_data);
+
+    for (std::size_t i = 0; i < modules.size(); ++i) {
+        std::string module_error;
+        if (!apply_rpl_relocations(modules[i].module, staged[i],
+                                   modules[i].section_addresses,
+                                   &module_error, imports)) {
+            return fail_group("RPL module group member " + std::to_string(i) +
+                              " failed: " + module_error);
+        }
+    }
+
+    for (std::size_t i = 0; i < modules.size(); ++i)
+        modules[i].section_data.swap(staged[i]);
+    if (error) error->clear();
+    return true;
+}
+
 RpxLoadPlan build_rpx_load_plan(const std::filesystem::path& file, std::uint64_t max_memory_bytes) {
     const auto inspected = inspect_rpx(file);
     if (!inspected.valid) return plan_fail(inspected.error.c_str());
