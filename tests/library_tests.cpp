@@ -697,6 +697,37 @@ int main() {
     assert(blueend::loader::apply_rpl_relocations(
         relocation_module, relocation_buffers, relocation_addresses, &relocation_error));
     assert((relocation_buffers[1] == std::vector<std::uint8_t>{0, 0, 0, 0}));
+    // A group link commits every module together, or none of them.
+    relocation_module.info.relocations[0].type = 1;
+    blueend::loader::RplModuleLinkUnit group_first;
+    group_first.module = relocation_module;
+    group_first.section_data = relocation_buffers;
+    group_first.section_data[1] = {0x11, 0x22, 0x33, 0x44};
+    group_first.section_addresses = relocation_addresses;
+    blueend::loader::RplModuleLinkUnit group_second;
+    group_second.module = relocation_module;
+    group_second.module.info.relocations[0].type = 250; // Force second member to fail.
+    group_second.section_data = relocation_buffers;
+    group_second.section_data[1] = {0x55, 0x66, 0x77, 0x88};
+    group_second.section_addresses = relocation_addresses;
+    std::vector<blueend::loader::RplModuleLinkUnit> module_group;
+    module_group.push_back(group_first);
+    module_group.push_back(group_second);
+    const auto group_first_before = module_group[0].section_data;
+    const auto group_second_before = module_group[1].section_data;
+    assert(!blueend::loader::link_rpl_module_group(
+        module_group, {}, &relocation_error));
+    assert(!relocation_error.empty());
+    assert(module_group[0].section_data == group_first_before);
+    assert(module_group[1].section_data == group_second_before);
+    module_group[1].module.info.relocations[0].type = 1;
+    assert(blueend::loader::link_rpl_module_group(
+        module_group, {}, &relocation_error));
+    assert(relocation_error.empty());
+    assert((module_group[0].section_data[1] ==
+            std::vector<std::uint8_t>{0, 0, 0, 0}));
+    assert((module_group[1].section_data[1] ==
+            std::vector<std::uint8_t>{0, 0, 0, 0}));
     // Unsupported relocations fail atomically and leave all target bytes untouched.
     relocation_module.info.relocations[0].type = 250;
     const auto before_unsupported = relocation_buffers;
